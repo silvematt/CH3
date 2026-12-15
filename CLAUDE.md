@@ -60,7 +60,7 @@ The app has three screens, matching the Challenge Response collage. The collage 
 **Must have by Dec 21**
 
 - Stream HLS audio from my hosted files with `AVPlayer`, with adaptive bitrate across 3 quality levels.
-- **Adaptive buffer:** the app decides how many seconds to download ahead from how long I've listened, the network and recent stalls, to avoid both stalls and wasted data (see "Adaptive buffer"). This is the reason I'm building the app.
+- **Adaptive buffer:** the app decides how many seconds to download ahead from how long I've listened, the network and recent stalls, to avoid both stalls and wasted data (see "Adaptive buffer"). It's one of the main reasons I'm building the app.
 - Now Playing with the buffered scrubber, play/pause, seek, next and previous.
 - Library list of 50 to 70 tracks, and the mini-player.
 - Background playback, plus Lock Screen and Control Center controls.
@@ -270,7 +270,7 @@ LEARNING_LOG.md
 
 ## Adaptive buffer
 
-This is the core of my learning goal, so I build it to understand it, not only to have it (see "How we build it" below).
+It's one of the main reasons I'm building the app, so I build it to understand it, not only to have it (see "How we build it" below).
 
 **The trade-off.** A big buffer survives signal loss and saves battery on mobile data (one download burst, then the radio sleeps), but wastes data when I skip. A small buffer wastes little, but stalls when the signal is gone for longer than the buffer. A big buffer costs no extra data on songs I finish, only on skips: wasted data ≈ skip rate × seconds buffered ahead at the moment of the skip × bitrate. Most skips happen early in a song. Details in `LEARNING_LOG.md`, "how much to buffer ahead".
 
@@ -360,7 +360,7 @@ The Lab turns the learning goal into numbers: I change one thing, measure on a s
 
 1. One fixed quality level (point the player at `high/index.m3u8`) versus adaptive (`master.m3u8`) on 3G: stalls and startup time.
 2. Segment length 2 s, 6 s and 10 s: startup time.
-3. **Adaptive buffer, the headline experiment: run it first.** Setups: fixed 30 s, system decides (`0`) and adaptive (`BufferPolicy`); optionally fixed 5 s and 15 s. Run two scenarios for each setup:
+3. **Adaptive buffer, one of the key experiments.** Setups: fixed 30 s, system decides (`0`) and adaptive (`BufferPolicy`); optionally fixed 5 s and 15 s. Run two scenarios for each setup:
    - Skip after 10 s: data used (MB), which shows the waste.
    - Signal lost for 30 s starting at 0:40 (airplane mode, or Network Link Conditioner's 100% Loss profile): stalls and seconds stalled.
 4. Next-track preloading on and off: time from tapping next to hearing sound.
@@ -414,7 +414,7 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 **5. Smart prefetching, experiments and polish**
 
 - [ ] Smart prefetching, levels 1 and 2, with the network rules
-- [ ] Run experiment 3 (adaptive buffer) first, then 1, 2 and 6 at least; fill in `LEARNING_LOG.md`
+- [ ] Run experiments 1 to 3 and 6 at least; fill in `LEARNING_LOG.md`
 - [ ] VoiceOver labels, Dynamic Type, error and retry states, About screen with credits
 
 **6. Ship (deliverable due Dec 21)**
