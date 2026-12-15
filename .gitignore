@@ -13,6 +13,9 @@ DerivedData/
 .build/
 .swiftpm/
 
-# Encoding work files (the published HLS lives in the separate music-cdn repo)
+# Encoding work files (the published HLS lives in the separate academy-music-cdn repo)
 scripts/out/
 *.wav
+
+# Original audio files I collect; only the encoded HLS is published (in academy-music-cdn)
+audio-source/

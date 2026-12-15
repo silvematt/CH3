@@ -61,7 +61,7 @@ The app has three screens, matching the Challenge Response collage. The collage 
 
 - Stream HLS audio from my hosted files with `AVPlayer`, with adaptive bitrate across 3 quality levels.
 - Now Playing with the buffered scrubber, play/pause, seek, next and previous.
-- Library list and mini-player.
+- Library list of 50 to 70 tracks, and the mini-player.
 - Background playback, plus Lock Screen and Control Center controls.
 - Playback Lab showing startup time, stalls, bitrate and buffered seconds.
 - Runs on my iPhone and ships on External TestFlight.
@@ -70,6 +70,8 @@ The app has three screens, matching the Challenge Response collage. The collage 
 
 - Quality picker and Data Saver, which caps bitrate on mobile data.
 - Preloading the next track so skipping is instant.
+- Smart prefetching: warm the start of the tracks I'm likely to tap, so tapping one plays almost instantly (see "Smart prefetching").
+- Artwork caching: load covers just before their rows scroll into view and keep them in memory, so scrolling 50+ tracks stays smooth.
 - Handling phone-call interruptions and headphones being disconnected.
 - VoiceOver labels and Dynamic Type.
 
@@ -77,7 +79,8 @@ The app has three screens, matching the Challenge Response collage. The collage 
 
 - Downloading one track for offline playback.
 - Exporting a Lab session as CSV.
-- Shuffle, repeat and search.
+- Shuffle and repeat.
+- Search (decided Dec 15: not now; the tabs are Library and Lab).
 
 ## Design direction
 
@@ -100,9 +103,11 @@ Use a dark, music-app look with your own branding, and keep orange for the parts
 
 ## Audio content and hosting
 
-The app streams 5 to 8 royalty-free tracks that I host as static HLS files on GitHub Pages. There's no server code: HLS is just a playlist file plus small audio segments, and the player does the clever work.
+The app streams a library of 50 to 70 royalty-free tracks that I host as static HLS files on GitHub Pages. There's no server code: HLS is just a playlist file plus small audio segments, and the player does the clever work. A library this size is what makes smart prefetching worth doing: only some rows are on screen, so the app has to guess what I'll tap.
 
-1. **Choose tracks I'm allowed to use:** CC0, CC BY (with credit), or a royalty-free license. Store each license and credit in `tracks.json`, and show the credits on an About screen.
+**Size budget:** a published GitHub Pages site can be at most 1 GB (soft bandwidth limit: 100 GB a month). One 3.5-minute track at all 3 qualities is about 12 to 13 MB, so about 70 tracks fit, with room left for the experiment encodes.
+
+1. **Choose tracks I'm allowed to use:** CC0, CC BY (with credit), or a royalty-free license. Take them from one source with one license where possible (for example one CC BY artist), so one license check and one credit format cover the whole library. Store each license and credit in `tracks.json`, and show the credits on an About screen. I'm choosing the tracks myself; I put the original files in `audio-source/` in this project, which git ignores.
 2. **Encode each track into 3 quality levels** with `scripts/make_hls.sh`:
 
 ```bash
@@ -126,12 +131,14 @@ ffmpeg -y -i "$in" -vn \
 - `-vn` drops embedded album art, which the player would otherwise treat as video.
 - After running it, open `master.m3u8` and check that it lists 3 variants, each with `BANDWIDTH` and `CODECS`. If my ffmpeg version behaves differently, fix the script before encoding everything.
 - For the segment-length experiment, also encode one track with `-hls_time 2` and one with `-hls_time 10`.
-- Export each track's artwork as a 600 × 600 JPEG.
+- Each track needs 600 × 600 JPEG artwork. Royalty-free tracks often have none, so the library script generates a simple cover (a color plus the title) when there isn't one.
+- **Scale with `scripts/build_library.sh`:** it runs `make_hls.sh` on every file in `audio-source/`, writes the artwork, and writes `tracks.json` itself (title and artist from the file's tags, duration from `ffprobe`). Adding tracks means dropping files in the folder and running it again, so the number of tracks doesn't cost me time.
 
-3. **Publish to a separate GitHub repo with Pages enabled**, for example `music-cdn`:
+3. **Publish to a separate public GitHub repo with Pages enabled: `academy-music-cdn`** (GitHub account `silvematt`; local copy at `~/Desktop/Academy/academy-music-cdn/`). It must be public, because Pages on a free account only serves public repos. Add an empty `.nojekyll` file so Pages skips Jekyll processing; with thousands of segment files this keeps each deploy under Pages' 10-minute limit.
 
 ```text
-music-cdn/
+academy-music-cdn/
+  .nojekyll
   tracks.json
   artwork/<id>.jpg
   hls/<id>/master.m3u8
@@ -149,8 +156,8 @@ music-cdn/
     "title": "Track title",
     "artist": "Artist name",
     "durationSeconds": 228,
-    "artworkURL": "https://<user>.github.io/music-cdn/artwork/track-id.jpg",
-    "streamURL": "https://<user>.github.io/music-cdn/hls/track-id/master.m3u8",
+    "artworkURL": "https://silvematt.github.io/academy-music-cdn/artwork/track-id.jpg",
+    "streamURL": "https://silvematt.github.io/academy-music-cdn/hls/track-id/master.m3u8",
     "license": "CC BY 4.0",
     "credit": "Artist name, source URL"
   }
@@ -182,10 +189,14 @@ Lines tie each part to the layer above or below it. Arrows show one service hand
 | `QualityPolicy` | `struct` | Turns the quality setting, Data Saver and network into a peak bitrate |
 | `NowPlayingController` | class | `MPNowPlayingInfoCenter` and `MPRemoteCommandCenter` |
 | `AudioSessionController` | class | `.playback` category, interruptions, route changes |
+| `Prefetcher` | `@MainActor` class | Guesses which tracks I'll tap and warms them; follows the network rules (see "Smart prefetching") |
+| `ArtworkCache` | class | Downloads covers once, keeps them in memory, loads them just before their rows appear |
+
+The Xcode project keeps its name, `MyCH3App` (decided Dec 15), so the app's code lives in `MyCH3App/MyCH3App/`:
 
 ```text
-StreamLab/
-  App/StreamLabApp.swift            // creates the services, passes them with .environment
+MyCH3App/MyCH3App/
+  MyCH3AppApp.swift                 // creates the services, passes them with .environment
   Models/Track.swift
   Services/TrackCatalog.swift
   Services/PlayerEngine.swift
@@ -194,6 +205,8 @@ StreamLab/
   Services/QualityPolicy.swift
   Services/NowPlayingController.swift
   Services/AudioSessionController.swift
+  Services/Prefetcher.swift
+  Services/ArtworkCache.swift
   Views/Library/LibraryView.swift
   Views/Library/MiniPlayerView.swift
   Views/NowPlaying/NowPlayingView.swift
@@ -202,11 +215,12 @@ StreamLab/
   Views/Lab/BitrateChart.swift
   Views/About/AboutView.swift       // music credits
 scripts/make_hls.sh
+scripts/build_library.sh
 LEARNING_LOG.md
 ```
 
-- iOS 17 is the minimum, for the Observation framework and Swift Charts.
-- Create the services once in `StreamLabApp` and pass them to views with `.environment(...)`. Views read state and call methods; they never touch `AVPlayer` directly.
+- iOS 17 is the minimum, for the Observation framework and Swift Charts (decided Dec 15; my iPhone 17 runs iOS 27.0.1).
+- Create the services once in `MyCH3AppApp` and pass them to views with `.environment(...)`. Views read state and call methods; they never touch `AVPlayer` directly.
 - `PlayerEngine` runs on the main actor, because its observations drive UI updates.
 - If Swift 6 strict-concurrency errors around AVFoundation get in the way, explain the error to me before working around it.
 
@@ -251,6 +265,36 @@ LEARNING_LOG.md
 - Seek with `seek(to:toleranceBefore:toleranceAfter:)`. While the user drags the scrubber, ignore updates from the time observer.
 - When `item.status` is `.failed`, or the item fails to play to the end, show a retry button instead of a frozen screen.
 
+## Smart prefetching
+
+The goal: when I tap a track I'm likely to tap, it plays almost instantly, and the app spends as little data as possible on tracks I don't play. Before sound starts, the player has to connect to the server, download `master.m3u8`, download the variant playlist and download the first segment. Prefetching does some of those steps before the tap. On the 3G profile each round trip waits about 0.2 s, and the first 6-second segment is about 48 KB at 64 kbps (about 0.5 s on 3G).
+
+**Levels, cheapest first**
+
+| Level | What it preloads | How | Cost per track |
+| --- | --- | --- | --- |
+| 1. Warm the playlists | Connection and playlists | Create an `AVURLAsset` early and load it (`try await asset.load(...)`); on tap, build `AVPlayerItem(asset:)` from that same asset | About 1 to 2 KB |
+| 2. Standby player | Also the first seconds of audio | One paused `AVPlayer` holding the top candidate's item with a small forward buffer. How to hand it over to the main player on tap is something to test and measure | About 50 to 200 KB |
+
+- Keep at most one or two standby players: each one uses memory and audio decoding resources.
+- Not doing: our own segment cache with `AVAssetResourceLoaderDelegate`. As far as we know, `AVPlayer` doesn't take HLS media segments from a custom loader, so it would need a web server running on the phone.
+
+**Guessing what I'll tap**
+
+- Rows on screen: `List` builds rows lazily, so `.onAppear` and `.onDisappear` tell us what's visible. Wait until scrolling has settled for about 0.5 s, so a fast scroll doesn't start 20 downloads. Cancel work for rows that scroll away.
+- Finger down: start loading when the finger touches the row, not when it lifts.
+- Cap the work: warm at most about 10 assets at a time; level 2 only for the single best candidate.
+
+**Network rules**, from `NetworkMonitor`:
+
+| Network | Prefetch |
+| --- | --- |
+| Wi-Fi | Levels 1 and 2 |
+| Mobile data (`isExpensive`) | Level 1 only |
+| Low Data Mode (`isConstrained`) or Data Saver on | Nothing |
+
+**Measure it:** tap-to-sound time, MB prefetched, and hit rate (prefetched tracks that were then played, divided by tracks prefetched). Show them in the Lab.
+
 ## Background audio, Lock Screen and interruptions
 
 Music has to keep playing with the screen locked, show up on the Lock Screen, and behave politely when a call comes in.
@@ -288,6 +332,7 @@ The Lab turns the learning goal into numbers: I change one thing, measure on a s
 3. Forward buffer 5 s, 15 s and 30 s: stalls and data used.
 4. Next-track preloading on and off: time from tapping next to hearing sound.
 5. Data Saver on and off on mobile data: MB used per minute.
+6. Smart prefetching on 3G: tap-to-sound time with no prefetch, warmed playlists (level 1) and standby player (level 2), plus MB prefetched and hit rate.
 
 Log every run in `LEARNING_LOG.md` in this format:
 
@@ -319,8 +364,8 @@ The plan gets sound playing on the iPhone today and submits a first TestFlight b
 
 **Thu Dec 17 · Library and queue**
 
-- [ ] Encode all tracks; write and host `tracks.json`
-- [ ] Library view, mini-player, next and previous, next-track preloading
+- [ ] Write `build_library.sh`; run it on the tracks I've collected by then (aim for 50 to 70); host them and `tracks.json`
+- [ ] Library view with artwork caching, mini-player, next and previous, next-track preloading
 - [ ] Lock Screen controls, remote commands, interruptions, route changes
 
 **Fri Dec 18 · Playback Lab**
@@ -331,7 +376,8 @@ The plan gets sound playing on the iPhone today and submits a first TestFlight b
 
 **Sat Dec 19 – Sun Dec 20 · Experiments and polish**
 
-- [ ] Run experiments 1 to 3 at least; fill in `LEARNING_LOG.md`
+- [ ] Smart prefetching, levels 1 and 2, with the network rules
+- [ ] Run experiments 1 to 3 and 6 at least; fill in `LEARNING_LOG.md`
 - [ ] VoiceOver labels, Dynamic Type, error and retry states, About screen with credits
 
 **Mon Dec 21 · Ship**
@@ -380,11 +426,11 @@ The Bento slide (due Dec 21) needs these pieces from the build:
 
 ## Open questions to settle on day one
 
-Claude Code should ask me these before creating the project.
+Settled on Dec 15:
 
-- [ ] App name and bundle ID (working title: StreamLab)
-- [ ] Which Apple Developer team to sign with
-- [ ] GitHub username and repo name for hosting the audio
-- [ ] Which 5 to 8 royalty-free tracks, and their licenses
-- [ ] Minimum iOS version: iOS 17 is proposed; confirm what my test iPhone runs
-- [ ] Is search in scope, or are the tabs just Library and Lab?
+- [x] App name and bundle ID: keep the Xcode project `MyCH3App` and bundle ID `com.MATTIASILVESTRO.MYCH3App`; no rename
+- [x] Team: keep the project's current team (`RY8D6J85ZL`); don't change signing
+- [x] GitHub: code in the private repo `silvematt/CH3`; audio in the public repo `silvematt/academy-music-cdn`
+- [ ] Tracks: I'm choosing them myself, 50 to 70 royalty-free tracks; one is needed on day one for first sound
+- [x] Minimum iOS: iOS 17 (my iPhone 17 runs iOS 27.0.1)
+- [x] Search: not now; the tabs are Library and Lab
