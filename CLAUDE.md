@@ -60,6 +60,7 @@ The app has three screens, matching the Challenge Response collage. The collage 
 **Must have by Dec 21**
 
 - Stream HLS audio from my hosted files with `AVPlayer`, with adaptive bitrate across 3 quality levels.
+- **Adaptive buffer:** the app decides how many seconds to download ahead from how long I've listened, the network and recent stalls, to avoid both stalls and wasted data (see "Adaptive buffer"). This is the reason I'm building the app.
 - Now Playing with the buffered scrubber, play/pause, seek, next and previous.
 - Library list of 50 to 70 tracks, and the mini-player.
 - Background playback, plus Lock Screen and Control Center controls.
@@ -177,7 +178,7 @@ Services   : TrackCatalog -> PlayerEngine -> PlaybackMetrics | NetworkMonitor (s
 Frameworks : GitHub Pages (tracks.json + HLS) | AVFoundation | MediaPlayer | Network
 ```
 
-Lines tie each part to the layer above or below it. Arrows show one service handing data to another. `NetworkMonitor` gives `PlayerEngine` its bitrate cap through `QualityPolicy`.
+Lines tie each part to the layer above or below it. Arrows show one service handing data to another. `NetworkMonitor` gives `PlayerEngine` its bitrate cap through `QualityPolicy`, and its buffer target through `BufferPolicy`.
 
 | Component | Kind | Responsibility |
 | --- | --- | --- |
@@ -187,6 +188,7 @@ Lines tie each part to the layer above or below it. Arrows show one service hand
 | `PlaybackMetrics` | `@Observable` class | Startup time, stalls, bitrate samples, bytes, measured bandwidth |
 | `NetworkMonitor` | `@Observable` class | `NWPathMonitor`: interface type, `isExpensive`, `isConstrained` |
 | `QualityPolicy` | `struct` | Turns the quality setting, Data Saver and network into a peak bitrate |
+| `BufferPolicy` | `struct` | Turns listening time, network and stalls into a forward-buffer target in seconds (see "Adaptive buffer") |
 | `NowPlayingController` | class | `MPNowPlayingInfoCenter` and `MPRemoteCommandCenter` |
 | `AudioSessionController` | class | `.playback` category, interruptions, route changes |
 | `Prefetcher` | `@MainActor` class | Guesses which tracks I'll tap and warms them; follows the network rules (see "Smart prefetching") |
@@ -203,6 +205,7 @@ MyCH3App/MyCH3App/
   Services/PlaybackMetrics.swift
   Services/NetworkMonitor.swift
   Services/QualityPolicy.swift
+  Services/BufferPolicy.swift
   Services/NowPlayingController.swift
   Services/AudioSessionController.swift
   Services/Prefetcher.swift
@@ -256,7 +259,7 @@ LEARNING_LOG.md
 
 **Tuning controls**
 
-- `item.preferredForwardBufferDuration`: how many seconds to buffer ahead. `0` lets the system decide. Try 5, 15 and 30 s in the Lab.
+- `item.preferredForwardBufferDuration`: how many seconds to buffer ahead. It's a hint, not a hard limit, and it can change during playback. `0` lets the system decide: on Wi-Fi that downloaded the whole song. `BufferPolicy` sets it (see "Adaptive buffer").
 - `item.preferredPeakBitRate`: caps quality for the quality picker. Set each cap just above the matching variant's `BANDWIDTH` value in `master.m3u8`. ffmpeg 9.1 (installed Dec 15) measures each track's real peak instead of a fixed value: the first track came out at 72,805, 140,797 and 277,843, so Low = 80,000 and Normal = 160,000 still sit just above. After encoding the library, check that no track's low or mid peak goes over its cap. Auto and High mean no cap (`0`).
 - `item.preferredPeakBitRateForExpensiveNetworks`: applies only on mobile data or a hotspot. Use it for Data Saver.
 
@@ -264,6 +267,33 @@ LEARNING_LOG.md
 
 - Seek with `seek(to:toleranceBefore:toleranceAfter:)`. While the user drags the scrubber, ignore updates from the time observer.
 - When `item.status` is `.failed`, or the item fails to play to the end, show a retry button instead of a frozen screen.
+
+## Adaptive buffer
+
+This is the core of my learning goal, so I build it to understand it, not only to have it (see "How we build it" below).
+
+**The trade-off.** A big buffer survives signal loss and saves battery on mobile data (one download burst, then the radio sleeps), but wastes data when I skip. A small buffer wastes little, but stalls when the signal is gone for longer than the buffer. A big buffer costs no extra data on songs I finish, only on skips: wasted data ≈ skip rate × seconds buffered ahead at the moment of the skip × bitrate. Most skips happen early in a song. Details in `LEARNING_LOG.md`, "how much to buffer ahead".
+
+**The design.** The buffer target changes during playback:
+
+- `BufferPolicy` is a plain struct with one function and no AVFoundation, so it's easy to reason about, test and present.
+- **Inputs:** seconds listened in this song, the song's duration, the network (Wi-Fi, expensive, constrained) and stalls so far in this song.
+- **Output:** the target for `preferredForwardBufferDuration`, in seconds.
+- `PlayerEngine` asks the policy again when an input changes (every few seconds of listening, a network change, a stall) and sets the answer on the current item.
+
+**Starting rules**, to decide together and then tune with Experiment 3:
+
+| Situation | Starting proposal | Why |
+| --- | --- | --- |
+| First ~30 s of a song | Small, about 20 s | Most skips happen here |
+| Listened past ~30 s | The rest of the song | I'll probably finish it, so a big buffer costs nothing extra |
+| Mobile data | To decide | Data costs money, but signal loss is also more likely |
+| After a stall in this song | Larger | The network is unstable, so insurance matters most |
+| Data Saver or Low Data Mode | Same buffer rules; lower the bitrate instead (`QualityPolicy`) | A smaller buffer mainly adds stalls; a lower bitrate saves data on every second |
+
+**Make it visible:** show the current target on Now Playing's status line and in the Lab, so the demo shows it change from "20 s" to "whole song".
+
+**How we build it.** Before any code, Claude explains the idea and the trade-off of each rule, and I decide the numbers. I want to understand every line of `BufferPolicy` well enough to explain it on Dec 22 without notes.
 
 ## Smart prefetching
 
@@ -319,6 +349,7 @@ The Lab turns the learning goal into numbers: I change one thing, measure on a s
 | Current bitrate | Access log `indicatedBitrate` | kbps |
 | Network speed | Access log `observedBitrate` | Mbps |
 | Buffered ahead | `loadedTimeRanges` | Seconds |
+| Buffer target | `BufferPolicy`'s answer, as set on the item | Seconds, or "whole song" |
 | Data used | Sum of `numberOfBytesTransferred` across access log events | MB |
 | Bitrate over time | Sample `indicatedBitrate` every 2 s | Swift Charts step line |
 | Network | `NWPathMonitor`: interface, `isExpensive`, `isConstrained` | Wi-Fi or mobile, Low Data Mode |
@@ -329,7 +360,9 @@ The Lab turns the learning goal into numbers: I change one thing, measure on a s
 
 1. One fixed quality level (point the player at `high/index.m3u8`) versus adaptive (`master.m3u8`) on 3G: stalls and startup time.
 2. Segment length 2 s, 6 s and 10 s: startup time.
-3. Forward buffer 5 s, 15 s and 30 s: stalls and data used.
+3. **Adaptive buffer, the headline experiment: run it first.** Setups: fixed 30 s, system decides (`0`) and adaptive (`BufferPolicy`); optionally fixed 5 s and 15 s. Run two scenarios for each setup:
+   - Skip after 10 s: data used (MB), which shows the waste.
+   - Signal lost for 30 s starting at 0:40 (airplane mode, or Network Link Conditioner's 100% Loss profile): stalls and seconds stalled.
 4. Next-track preloading on and off: time from tapping next to hearing sound.
 5. Data Saver on and off on mobile data: MB used per minute.
 6. Smart prefetching on 3G: tap-to-sound time with no prefetch, warmed playlists (level 1) and standby player (level 2), plus MB prefetched and hit rate.
@@ -359,7 +392,9 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 
 **2. Engine and Now Playing**
 
-- [ ] `PlayerEngine` with observations; Now Playing with the buffered scrubber, play/pause, seek
+- [x] `PlayerEngine` with observations; Now Playing with the buffered scrubber, play/pause, seek
+- [ ] Quality badge with the live bitrate (access log)
+- [ ] Adaptive buffer, first version: `BufferPolicy` with the listening-time rule; buffer target on the status line
 - [ ] Background playback (Background Modes › Audio)
 
 **3. Library and queue**
@@ -372,13 +407,14 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 
 - [ ] `PlaybackMetrics` and `NetworkMonitor`
 - [ ] Test: airplane mode on, tap play, airplane mode off, wait 30 s without touching. If it doesn't recover by itself, restart loading when `NetworkMonitor` reports the connection is back (a mid-song stall already recovers by itself)
-- [ ] Lab screen with the bitrate chart
+- [ ] Lab screen with the bitrate chart and the buffer target
 - [ ] Quality picker and Data Saver
+- [ ] Adaptive buffer, full version: network and stall rules from `NetworkMonitor` and `PlaybackMetrics`
 
 **5. Smart prefetching, experiments and polish**
 
 - [ ] Smart prefetching, levels 1 and 2, with the network rules
-- [ ] Run experiments 1 to 3 and 6 at least; fill in `LEARNING_LOG.md`
+- [ ] Run experiment 3 (adaptive buffer) first, then 1, 2 and 6 at least; fill in `LEARNING_LOG.md`
 - [ ] VoiceOver labels, Dynamic Type, error and retry states, About screen with credits
 
 **6. Ship (deliverable due Dec 21)**
