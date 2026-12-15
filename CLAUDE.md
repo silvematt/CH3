@@ -105,7 +105,7 @@ Use a dark, music-app look with your own branding, and keep orange for the parts
 
 The app streams a library of 50 to 70 royalty-free tracks that I host as static HLS files on GitHub Pages. There's no server code: HLS is just a playlist file plus small audio segments, and the player does the clever work. A library this size is what makes smart prefetching worth doing: only some rows are on screen, so the app has to guess what I'll tap.
 
-**Size budget:** a published GitHub Pages site can be at most 1 GB (soft bandwidth limit: 100 GB a month). One 3.5-minute track at all 3 qualities is about 12 to 13 MB, so about 70 tracks fit, with room left for the experiment encodes.
+**Size budget:** a published GitHub Pages site can be at most 1 GB (soft bandwidth limit: 100 GB a month). Measured on the first track: all 3 qualities together take about 3.1 MB per minute of music, so 1 GB holds about 300 minutes, which is about 85 tracks of 3.5 minutes. 50 to 70 tracks fit with room left for the experiment encodes.
 
 1. **Choose tracks I'm allowed to use:** CC0, CC BY (with credit), or a royalty-free license. Take them from one source with one license where possible (for example one CC BY artist), so one license check and one credit format cover the whole library. Store each license and credit in `tracks.json`, and show the credits on an About screen. I'm choosing the tracks myself; I put the original files in `audio-source/` in this project, which git ignores.
 2. **Encode each track into 3 quality levels** with `scripts/make_hls.sh`:
@@ -257,7 +257,7 @@ LEARNING_LOG.md
 **Tuning controls**
 
 - `item.preferredForwardBufferDuration`: how many seconds to buffer ahead. `0` lets the system decide. Try 5, 15 and 30 s in the Lab.
-- `item.preferredPeakBitRate`: caps quality for the quality picker. Set each cap just above the matching variant's `BANDWIDTH` value in `master.m3u8`. With ffmpeg 6.1 the script lists the variants at 70,400, 140,800 and 281,600, so Low = 80,000 and Normal = 160,000. Auto and High mean no cap (`0`).
+- `item.preferredPeakBitRate`: caps quality for the quality picker. Set each cap just above the matching variant's `BANDWIDTH` value in `master.m3u8`. ffmpeg 9.1 (installed Dec 15) measures each track's real peak instead of a fixed value: the first track came out at 72,805, 140,797 and 277,843, so Low = 80,000 and Normal = 160,000 still sit just above. After encoding the library, check that no track's low or mid peak goes over its cap. Auto and High mean no cap (`0`).
 - `item.preferredPeakBitRateForExpensiveNetworks`: applies only on mobile data or a hotspot. Use it for Data Saver.
 
 **Seeking and errors**
