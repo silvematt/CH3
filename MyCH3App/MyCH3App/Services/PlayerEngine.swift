@@ -8,6 +8,7 @@ import Observation
 final class PlayerEngine {
     // MARK: State the views read (all times in seconds)
 
+    private(set) var currentTrack: Track?
     private(set) var elapsed: Double = 0
     private(set) var duration: Double = 0                     // 0 until the playlist is loaded
     private(set) var loadedRanges: [ClosedRange<Double>] = [] // parts of the song already downloaded
@@ -38,27 +39,45 @@ final class PlayerEngine {
     private var playerObservations: [NSKeyValueObservation] = []
     private var itemObservations: [NSKeyValueObservation] = []
     private var timeObserver: Any?
+    // True between a seek request and its completion. The time observer may still report
+    // the old position in that window, which would make the scrubber jump back.
+    private var isSeeking = false
 
     init() {
         observePlayer()
     }
 
-    func play(url: URL) {
+    func play(_ track: Track) {
         activateAudioSession()
-        let current = player.currentItem
         // A new item for a different song, or to retry after a failure;
         // otherwise play resumes where it paused.
-        if (current?.asset as? AVURLAsset)?.url != url || current?.status == .failed {
-            player.replaceCurrentItem(with: AVPlayerItem(url: url))
+        if track.id != currentTrack?.id || player.currentItem?.status == .failed {
+            currentTrack = track
+            player.replaceCurrentItem(with: AVPlayerItem(url: track.streamURL))
         } else if duration > 0, elapsed >= duration - 0.5 {
             // At the end, play() alone would do nothing; start the song again.
-            player.seek(to: .zero)
+            seek(to: 0)
         }
         player.play()
     }
 
     func pause() {
         player.pause()
+    }
+
+    func seek(to seconds: Double) {
+        guard player.currentItem != nil else { return }
+        // Show the new position at once; the real seek finishes a moment later.
+        elapsed = seconds
+        isSeeking = true
+        let target = CMTime(seconds: seconds, preferredTimescale: 600)
+        Task {
+            // Zero tolerance lands exactly where the finger stopped. For audio this is cheap:
+            // every ~23 ms AAC frame decodes on its own (tolerance matters for video keyframes).
+            let finished = await player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
+            // A seek interrupted by a newer one returns false; only the last one clears the flag.
+            if finished { isSeeking = false }
+        }
     }
 
     private func observePlayer() {
@@ -94,7 +113,8 @@ final class PlayerEngine {
         ) { [weak self] time in
             // We asked for the main queue, so we're already on the main actor.
             MainActor.assumeIsolated {
-                self?.elapsed = time.seconds.isFinite ? time.seconds : 0
+                guard let self, !self.isSeeking else { return }
+                self.elapsed = time.seconds.isFinite ? time.seconds : 0
             }
         }
     }

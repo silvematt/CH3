@@ -371,6 +371,7 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 **4. Playback Lab**
 
 - [ ] `PlaybackMetrics` and `NetworkMonitor`
+- [ ] Test: airplane mode on, tap play, airplane mode off, wait 30 s without touching. If it doesn't recover by itself, restart loading when `NetworkMonitor` reports the connection is back (a mid-song stall already recovers by itself)
 - [ ] Lab screen with the bitrate chart
 - [ ] Quality picker and Data Saver
 

@@ -15,7 +15,9 @@ struct MyCH3AppApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            // Now Playing is the whole app for now; with the Library it becomes
+            // the full-screen view that opens from the mini-player.
+            NowPlayingView(track: .september)
                 .environment(engine)
         }
     }

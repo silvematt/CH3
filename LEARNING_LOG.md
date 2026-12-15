@@ -26,4 +26,10 @@
 
 - AVPlayer doesn't push updates to SwiftUI: I observe `timeControlStatus`, `reasonForWaitingToPlay`, the item's `status`, `duration` and `loadedTimeRanges` with KVO, and the position with a periodic time observer every 0.25 s. Swift 6 rejects reading a `[weak self]` variable from a Task on another thread, so each closure takes `guard let self` first.
 - On Wi-Fi, "Buffered ahead" climbs to the end of the 2:29 song within seconds: with `preferredForwardBufferDuration = 0` the system decides, and on a fast network it downloads everything. Even if I skip after 10 s, the whole song has been downloaded. That's what the forward buffer experiment measures.
-- Airplane mode during loading stops playback, and when the network comes back it does not resume by itself; pause then play fixes it. AVPlayer doesn't always retry failed downloads when the connection returns, so a good player has to notice and restart loading itself.
+- Airplane mode mid-song: playback continues until "Buffered ahead" reaches 0, then stalls ("Waiting · Buffering"). When the network comes back, AVPlayer resumes by itself, because `automaticallyWaitsToMinimizeStalling` keeps it retrying. In an earlier try it seemed to need pause and play: probably Wi-Fi was still reconnecting, or the network dropped before the song had started. To be tested.
+
+## 2026-12-15 · Now Playing and the buffered scrubber
+
+- The scrubber draws three layers: not loaded, buffered (every range in `loadedTimeRanges`) and played. Drawing every range, not only the one ahead, shows the gap after seeking past the downloaded part: the player fetches only the segment you jump to.
+- Seeking uses `seek(to:toleranceBefore:toleranceAfter:)` with zero tolerance, which is cheap for audio because each ~23 ms AAC frame decodes on its own. While the finger is down the view ignores the time observer, and the engine ignores it until the seek completes, so the knob never jumps back.
+- Before the playlist loads, the player's duration is unknown, so the screen uses the length from the track info (2:29) instead of showing 0:00.
