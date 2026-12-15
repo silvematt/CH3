@@ -33,3 +33,11 @@
 - The scrubber draws three layers: not loaded, buffered (every range in `loadedTimeRanges`) and played. Drawing every range, not only the one ahead, shows the gap after seeking past the downloaded part: the player fetches only the segment you jump to.
 - Seeking uses `seek(to:toleranceBefore:toleranceAfter:)` with zero tolerance, which is cheap for audio because each ~23 ms AAC frame decodes on its own. While the finger is down the view ignores the time observer, and the engine ignores it until the seek completes, so the knob never jumps back.
 - Before the playlist loads, the player's duration is unknown, so the screen uses the length from the track info (2:29) instead of showing 0:00.
+
+## 2026-12-15 · Concept: how much to buffer ahead
+
+- A big buffer costs no extra data on songs I finish: I'd download every second anyway. It only wastes data on skips: waste ≈ skip rate × seconds buffered ahead at the skip × bitrate. At 256 kbps (about 32 KB/s), skipping "September" after 10 s wastes about 4.4 MB with the whole song buffered, and about 1 MB with a 30 s buffer. A 2014 analysis of Spotify data (Paul Lamere) found about a quarter of songs skipped in the first 5 s and nearly half before the end.
+- Big buffer: survives signal loss, and saves battery on mobile data (one burst, then the radio sleeps), but wastes data on skips and locks in the quality chosen early. Small buffer: wastes little and follows the current network, but stalls when the signal is gone longer than the buffer, and wakes the radio more often.
+- Smart approach: don't pick one number. Start small (skips happen early) and grow to the whole song once I've listened about 30 s; buffer generously on Wi-Fi and on unstable connections; save data by lowering quality (Data Saver), not the buffer; never download the same audio twice (cache).
+- Spotify doesn't publish its rules. Public clues: a disk cache of played music (Settings › Storage), next-track prefetching (2010 engineering paper), and Data Saver lowers quality. Likely approach: download generously when it's cheap, keep it, and save data through quality.
+- In AVFoundation the control is `item.preferredForwardBufferDuration` (a hint, can change during playback). With 0 (system decides) AVPlayer downloaded the whole song on Wi-Fi; still to measure on mobile data.
