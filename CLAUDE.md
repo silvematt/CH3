@@ -9,7 +9,7 @@ Give this brief to Claude Code at the start of every session: export it as Markd
 First prompt for a new session:
 
 ```text
-Read CLAUDE.md. Don't write code yet. Summarise the plan in 10 lines, list anything unclear, and propose today's steps from the day-by-day plan. Wait for my OK before creating or changing files.
+Read CLAUDE.md. Don't write code yet. Summarise the plan in 10 lines, list anything unclear, and propose the next steps from the plan. Wait for my OK before creating or changing files.
 ```
 
 ## Context and goal
@@ -346,46 +346,46 @@ Profile: 3G · Track: track-id · 3 runs, median shown
 What I learned: …
 ```
 
-## Day-by-day plan
+## Plan
 
-The plan gets sound playing on the iPhone today and submits a first TestFlight build by Wednesday, because the first External build has to pass Apple's Beta App Review and the review time varies.
+Work through these milestones in order, at my own pace. Don't assume which day a step happens, or that a milestone takes a day: refer to steps by their order ("next", "after the Library"). The only fixed dates are the deliverable (Dec 21) and the presentation (Dec 22). Keep the app working end to end after every step, because any build may be the one I send to External TestFlight.
 
-**Tue Dec 15 · Setup and first sound**
+**1. Setup and first sound**
 
-- [ ] Xcode project: SwiftUI, iOS 17 minimum, bundle ID, signing with the Academy team, runs on my iPhone
-- [ ] App record in App Store Connect
-- [ ] Encode one track with `make_hls.sh`, publish it on GitHub Pages, play it with `AVPlayer` on the device
+- [x] Xcode project: SwiftUI, iOS 17 minimum, bundle ID, signing, runs on my iPhone
+- [x] App record in App Store Connect
+- [x] Encode one track with `make_hls.sh`, publish it on GitHub Pages, play it with `AVPlayer` on the device
+- [x] First build (1.0, build 1) uploaded and submitted for External TestFlight review, Dec 15
 
-**Wed Dec 16 · Engine and Now Playing**
+**2. Engine and Now Playing**
 
 - [ ] `PlayerEngine` with observations; Now Playing with the buffered scrubber, play/pause, seek
-- [ ] Audio session and background playback
-- [ ] Upload the first build and submit it for External TestFlight review, even if it's rough
+- [ ] Background playback (Background Modes › Audio)
 
-**Thu Dec 17 · Library and queue**
+**3. Library and queue**
 
-- [ ] Write `build_library.sh`; run it on the tracks I've collected by then (aim for 50 to 70); host them and `tracks.json`
+- [ ] Write `build_library.sh`; run it on the tracks I've collected so far (aim for 50 to 70); host them and `tracks.json`
 - [ ] Library view with artwork caching, mini-player, next and previous, next-track preloading
 - [ ] Lock Screen controls, remote commands, interruptions, route changes
 
-**Fri Dec 18 · Playback Lab**
+**4. Playback Lab**
 
 - [ ] `PlaybackMetrics` and `NetworkMonitor`
 - [ ] Lab screen with the bitrate chart
 - [ ] Quality picker and Data Saver
 
-**Sat Dec 19 – Sun Dec 20 · Experiments and polish**
+**5. Smart prefetching, experiments and polish**
 
 - [ ] Smart prefetching, levels 1 and 2, with the network rules
 - [ ] Run experiments 1 to 3 and 6 at least; fill in `LEARNING_LOG.md`
 - [ ] VoiceOver labels, Dynamic Type, error and retry states, About screen with credits
 
-**Mon Dec 21 · Ship**
+**6. Ship (deliverable due Dec 21)**
 
 - [ ] Final build on External TestFlight; check that the public link installs the app
 - [ ] Screenshots, QR code and before/after numbers for the Bento slide; submit
 
-**Tue Dec 22 · Present**
+**7. Present (Dec 22)**
 
 - [ ] Rehearse a 1-minute live demo on the Network Link Conditioner's 3G profile: watch the buffer, the quality drop and recovery
 
@@ -424,13 +424,13 @@ The Bento slide (due Dec 21) needs these pieces from the build:
 - Technologies: Swift, SwiftUI, AVFoundation, HLS, MediaPlayer, Network, Swift Charts
 - An accessibility tile: VoiceOver and Dynamic Type
 
-## Open questions to settle on day one
+## Open questions settled at the start
 
 Settled on Dec 15:
 
 - [x] App name and bundle ID: keep the Xcode project `MyCH3App` and bundle ID `com.MATTIASILVESTRO.MYCH3App`; no rename
 - [x] Team: keep the project's current team (`RY8D6J85ZL`); don't change signing
 - [x] GitHub: code in the private repo `silvematt/CH3`; audio in the public repo `silvematt/academy-music-cdn`
-- [ ] Tracks: I'm choosing them myself, 50 to 70 royalty-free tracks; one is needed on day one for first sound
+- [ ] Tracks: I'm choosing them myself, 50 to 70 royalty-free tracks; the first one (September, OceanKing) is published
 - [x] Minimum iOS: iOS 17 (my iPhone 17 runs iOS 27.0.1)
 - [x] Search: not now; the tabs are Library and Lab
