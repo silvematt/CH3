@@ -1,0 +1,18 @@
+# macOS
+.DS_Store
+
+# Xcode: per-user window state and scheme choices, different on every Mac
+xcuserdata/
+*.xcuserstate
+
+# Build output
+build/
+DerivedData/
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Encoding work files (the published HLS lives in the separate music-cdn repo)
+scripts/out/
+*.wav
