@@ -44,6 +44,7 @@ This project is for learning, so explain things as you build. I need to understa
 - Ask me before you refactor working code or change the architecture.
 - After each step, tell me what to test on the device and what I should see.
 - When I ask "why", answer before you continue.
+- Back design decisions with evidence: before proposing a rule or a number, find real sources, check what they say, and add them to the "Evidence" section as source, what it says, what I concluded, and how strong it is. Never present a guess as a fact.
 - Keep `LEARNING_LOG.md` up to date: after each step, add 2 or 3 lines on what I learned and any measurements.
 - Spotify and Apple Music are inspiration only. Don't use Spotify's name, logo, brand green or any of its assets in the app.
 
@@ -259,7 +260,7 @@ LEARNING_LOG.md
 
 **Tuning controls**
 
-- `item.preferredForwardBufferDuration`: how many seconds to buffer ahead. It's a hint, not a hard limit, and it can change during playback. `0` lets the system decide: on Wi-Fi that downloaded the whole song. `BufferPolicy` sets it (see "Adaptive buffer").
+- `item.preferredForwardBufferDuration`: how many seconds to buffer ahead. Apple calls it the "preferred" duration: `0` lets the player choose (on Wi-Fi that downloaded the whole song), a low value makes stalls more likely, a high value uses more system resources (Evidence E6). Whether a change in the middle of a song takes effect right away is still to be measured. `BufferPolicy` sets it (see "Adaptive buffer").
 - `item.preferredPeakBitRate`: caps quality for the quality picker. Set each cap just above the matching variant's `BANDWIDTH` value in `master.m3u8`. ffmpeg 9.1 (installed Dec 15) measures each track's real peak instead of a fixed value: the first track came out at 72,805, 140,797 and 277,843, so Low = 80,000 and Normal = 160,000 still sit just above. After encoding the library, check that no track's low or mid peak goes over its cap. Auto and High mean no cap (`0`).
 - `item.preferredPeakBitRateForExpensiveNetworks`: applies only on mobile data or a hotspot. Use it for Data Saver.
 
@@ -270,9 +271,16 @@ LEARNING_LOG.md
 
 ## Adaptive buffer
 
-It's one of the main reasons I'm building the app, so I build it to understand it, not only to have it (see "How we build it" below).
+It's one of the main reasons I'm building the app. Every rule below rests on a source in the "Evidence" section (E1, E2, …), so I can explain why each number is what it is.
 
-**The trade-off.** A big buffer survives signal loss and saves battery on mobile data (one download burst, then the radio sleeps), but wastes data when I skip. A small buffer wastes little, but stalls when the signal is gone for longer than the buffer. A big buffer costs no extra data on songs I finish, only on skips: wasted data ≈ skip rate × seconds buffered ahead at the moment of the skip × bitrate. Most skips happen early in a song. Details in `LEARNING_LOG.md`, "how much to buffer ahead".
+**The trade-off.** A big buffer survives signal loss and saves battery on mobile data, but wastes data when I skip. A small buffer wastes little, but stalls when the signal is gone for longer than the buffer, and keeps the radio awake. A big buffer costs no extra data on songs I finish, only on skips: wasted data ≈ skip rate × seconds buffered ahead at the moment of the skip × bitrate.
+
+**What the evidence says, in short**
+
+- **Skips happen early.** 35% of Spotify plays end in the first 30 s. A play that gets past 30 s is finished 79% of the time, against 51% of all plays (E1). Spotify's own researchers found the same pattern in later data (E2).
+- **Buffering everything up front wastes a lot in practice.** YouTube's aggressive buffering threw away 25–39% of the data it downloaded, because people stopped watching early (E3). Our model, built on Spotify's skip data, predicts 40% for "whole song at once" (Model).
+- **On mobile data, many small downloads cost more battery than one big one.** The radio stays in a high-power state for about 12.5 s after each download, and that "tail" was nearly 60% of the energy of a typical download on 3G (E4). A real music app lost close to half its radio energy to tiny repeated transfers (E5).
+- **A low buffer makes stalls more likely**, according to Apple (E6).
 
 **The design.** The buffer target changes during playback:
 
@@ -281,19 +289,29 @@ It's one of the main reasons I'm building the app, so I build it to understand i
 - **Output:** the target for `preferredForwardBufferDuration`, in seconds.
 - `PlayerEngine` asks the policy again when an input changes (every few seconds of listening, a network change, a stall) and sets the answer on the current item.
 
-**Starting rules**, to decide together and then tune with Experiment 3:
+**Rules, version 1.** Each rule comes from the evidence; Experiment 3 checks them on the device.
 
-| Situation | Starting proposal | Why |
+| Situation | Buffer target | Why (evidence) |
 | --- | --- | --- |
-| First ~30 s of a song | Small, about 20 s | Most skips happen here |
-| Listened past ~30 s | The rest of the song | I'll probably finish it, so a big buffer costs nothing extra |
-| Mobile data | To decide | Data costs money, but signal loss is also more likely |
-| After a stall in this song | Larger | The network is unstable, so insurance matters most |
-| Data Saver or Low Data Mode | Same buffer rules; lower the bitrate instead (`QualityPolicy`) | A smaller buffer mainly adds stalls; a lower bitrate saves data on every second |
+| First 30 s of a song | 20 s ahead | 35% of plays end here (E1), so download little. 30 s is the latest point in the skip data, and most skips are over by about 20 s (E1). Not lower than 20 s: a low buffer makes stalls more likely (E6); 20 s is about 3 segments. Experiment 3 checks that it doesn't stall more than a fixed 30 s |
+| Listened 30 s or more | The rest of the song | 79% of these plays are finished (E1), so the download is rarely wasted. One big download lets the radio sleep (E4, E5). Once downloaded, no signal loss can stop the song |
+| A stall happened in this song | The rest of the song, right away | The network can't keep up, so protection matters more than waste. This one is reasoning, not data: Experiment 3 tests it |
+| Mobile data | Same rules | Phone listeners skip more than desktop listeners (51% vs 40% of plays, E1), which makes the small start even more worthwhile. Spotify handles mobile data cost with a separate quality setting, not the buffer (E7) |
+| Data Saver or Low Data Mode | Same rules; lower bitrate (`QualityPolicy`) | A smaller buffer adds stalls (E6), and downloading a little at a time costs battery (E4). A lower bitrate saves data on every second |
+
+**Predicted result** (Model, from E1's skip data, 3.5-minute song, fast network):
+
+| Strategy | Wasted per play | Share of downloaded data |
+| --- | --- | --- |
+| Whole song at once (the player's default on Wi-Fi) | 84 s of audio | 40% |
+| Fixed 30 s ahead | 14 s | 10% |
+| Adaptive | 19 s | 13% |
+
+So adaptive should cut waste by about three quarters compared with the default on Wi-Fi. It wastes 5 s more per play than a fixed 30 s buffer, and in exchange the plays most likely to be finished are protected against signal loss of any length. Experiment 3 measures whether the real numbers agree.
 
 **Make it visible:** show the current target on Now Playing's status line and in the Lab, so the demo shows it change from "20 s" to "whole song".
 
-**How we build it.** Before any code, Claude explains the idea and the trade-off of each rule, and I decide the numbers. I want to understand every line of `BufferPolicy` well enough to explain it on Dec 22 without notes.
+**How we build it.** Claude writes the code and explains it. I want the high-level view: what each rule does and which evidence it rests on. When a rule changes, update its evidence or experiment result in the same commit.
 
 ## Smart prefetching
 
@@ -363,6 +381,7 @@ The Lab turns the learning goal into numbers: I change one thing, measure on a s
 3. **Adaptive buffer, one of the key experiments.** Setups: fixed 30 s, system decides (`0`) and adaptive (`BufferPolicy`); optionally fixed 5 s and 15 s. Run two scenarios for each setup:
    - Skip after 10 s: data used (MB), which shows the waste.
    - Signal lost for 30 s starting at 0:40 (airplane mode, or Network Link Conditioner's 100% Loss profile): stalls and seconds stalled.
+   - Compare the results with the prediction in Evidence, "Model".
 4. Next-track preloading on and off: time from tapping next to hearing sound.
 5. Data Saver on and off on mobile data: MB used per minute.
 6. Smart prefetching on 3G: tap-to-sound time with no prefetch, warmed playlists (level 1) and standby player (level 2), plus MB prefetched and hit rate.
@@ -378,6 +397,62 @@ Profile: 3G · Track: track-id · 3 runs, median shown
 | Adaptive | | | |
 What I learned: …
 ```
+
+## Evidence
+
+Every design decision rests on sources I can cite. Each entry: the source, what it says (checked against the source itself, Dec 15), what I concluded, what it's used for, and how strong it is. Numbered so rules can point to them.
+
+**E1 · When Spotify listeners skip.** Paul Lamere, ["The Skip"](https://musicmachinery.com/2014/05/02/the-skip/), Music Machinery, May 2, 2014: several billion Spotify plays from millions of listeners.
+
+- *What it says:* a skip is "any time the listener abandons a song before the song finishes". 24.14% of plays are skipped in the first 5 s, 28.97% in 10 s, 35.05% in 30 s and 48.6% before the end. "Most of the song skips happen within the first 20 seconds or so of the song, and after that there's a relatively small but steady skipping rate." Mobile 51.1% vs desktop 40.1%.
+- *What I concluded:* of the plays that survive 30 s, (100 − 48.6) ÷ (100 − 35.05) = 79% are finished, against 51% of all plays. Before 30 s, buffering the whole song is close to a coin flip; after 30 s it's a good bet.
+- *Used for:* the small start and the switch at 30 s.
+- *Strength:* very large real dataset, but a blog post by a data scientist at The Echo Nest (just bought by Spotify), not peer reviewed, from 2014.
+
+**E2 · The same skip pattern in later Spotify data.** Montecchio, Roy, Pachet, ["The skipping behavior of users of music streaming services and its relation to musical structure"](https://pmc.ncbi.nlm.nih.gov/articles/PMC7526936/), PLOS ONE 15(9), 2020: Spotify researchers, over 3 billion skip events over three months.
+
+- *What it says:* "most skips occur indeed at the very beginning of songs"; a 2018 Spotify replication of the quarter-in-5-seconds figure confirmed it. Later skips cluster about 3.5 s after a change of musical section, and listeners tend to skip endings (silence, fade-outs).
+- *What I concluded:* E1's pattern isn't a 2014 accident. After the start, skips are spread across the song, so there's no second "safe point" to wait for.
+- *Used for:* confidence in E1.
+- *Strength:* peer reviewed, huge dataset; the authors work at Spotify, and the text gives no exact share per time window.
+
+**E3 · Aggressive buffering wastes data in a real service.** Finamore, Mellia, Munafò, Torres, Rao, ["YouTube Everywhere: Impact of Device and Infrastructure Synergies on User Experience"](https://engineering.purdue.edu/~isl/imc11.pdf), ACM IMC 2011: YouTube traffic measured at ISPs and campuses in Europe and the US.
+
+- *What it says:* "60% of videos watched for no more than 20% of their duration"; aggressive buffering "causes 25%-39% of data to be unnecessarily transferred, since users abort the playback very early". Mobile users abort earlier than PC users.
+- *What I concluded:* the waste formula isn't theoretical. A real service buffering far ahead wasted a quarter to over a third of its data, and our model predicts 40% for "whole song at once", the same range.
+- *Used for:* not buffering the whole song from the start.
+- *Strength:* peer reviewed, real traffic; but video, not music, and from 2011.
+
+**E4 · Battery: one big download beats many small ones.** Balasubramanian, Balasubramanian, Venkataramani, ["Energy Consumption in Mobile Phones: A Measurement Study and Implications for Network Applications"](https://people.cs.umass.edu/~arun/papers/TailEnder.pdf), ACM IMC 2009.
+
+- *What it says:* after a transfer the radio stays in a high-power state, the "tail": 12.5 s on 3G and about 6 s on GSM. "In 3G, a large fraction (nearly 60%) of the energy, referred to as the tail energy, is wasted in high-power states after the completion of a typical transfer." "Prefetching useful data reduces the number of transfers and their associated cumulative tail energy, while prefetching useless data incurs additional transmission energy."
+- *What I concluded:* with a 20 s buffer the player fetches a 6 s segment about every 6 s, so the radio never gets to sleep. That's fine for 30 s but wasteful for a whole song. Once the rest of the song is probably useful (E1), fetching it in one go is better for the battery too.
+- *Used for:* switching to "rest of the song" instead of staying small.
+- *Strength:* peer reviewed measurements, but 3G phones from 2009. A later study ([Huang et al., MobiSys 2012](https://experts.umn.edu/en/publications/a-close-examination-of-performance-and-power-characteristics-of-4/)) found 4G LTE even less power-efficient, up to 23× worse than Wi-Fi, largely because of its tail (from the abstract; I haven't read the full paper).
+
+**E5 · A music app's real battery problem was small repeated transfers.** Qian, Wang, Gerber, Mao, Sen, "Profiling Resource Usage for Mobile Applications: A Cross-layer Approach", ACM MobiSys 2011, and the follow-up ["Periodic Transfers in Mobile Applications"](https://public.websites.umich.edu/~hjx/file/www12.pdf), WWW 2012.
+
+- *What it says:* in Pandora, the music was downloaded efficiently as one file, but tiny audience-measurement messages (about 2 KB, roughly every minute) used close to half of the radio's energy (write-ups give 46% and 50%). The follow-up: periodic transfers were under 1.7% of traffic but up to 30% of the resource impact for Pandora and Facebook.
+- *What I concluded:* for a music app, the number of downloads matters more for battery than their size. It's the same lesson as E4, seen in a real music app.
+- *Strength:* peer reviewed, 3G era. I read summaries and the follow-up's abstract, not the original Pandora section, and the summaries disagree slightly.
+
+**E6 · What Apple says about the forward buffer.** Apple Developer Documentation: [`preferredForwardBufferDuration`](https://developer.apple.com/documentation/avfoundation/avplayeritem/preferredforwardbufferduration) and [`automaticallyWaitsToMinimizeStalling`](https://developer.apple.com/documentation/avfoundation/avplayer/automaticallywaitstominimizestalling).
+
+- *What it says:* "If set to 0, the player will choose an appropriate level of buffering for most use cases. Setting this property to a low value will increase the chance that playback will stall and re-buffer, while setting it to a high value will increase demand on system resources." With `automaticallyWaitsToMinimizeStalling` on (the default), when the buffer runs out, "Playback will automatically resume when the likelihood of stalling has been minimized."
+- *What I concluded:* the value is a preference, not a promise. Apple doesn't say how strictly the player follows it, and a [developer forum thread](https://developer.apple.com/forums/thread/63435) reports it not being respected. So the Lab must show the target and what's actually buffered side by side. The second quote explains our airplane-mode test: the player resumed on its own.
+- *Strength:* official, but silent on exact behavior.
+
+**E7 · What Spotify publishes.** Spotify Support, ["Audio quality"](https://support.spotify.com/in-en/article/audio-quality/); Kreitz and Niemelä, "Spotify – Large Scale, Low Latency, P2P Music-on-Demand Streaming", IEEE P2P 2010 (abstract), with the [talk slides](https://www.slideshare.net/slideshow/codebits/5756482) from the same year.
+
+- *What it says:* quality levels Low ≈ 24 kbit/s, Normal ≈ 96, High ≈ 160, Very high ≈ 320; "Automatic" depends on the connection; quality can be set separately for Wi-Fi and mobile data; "Higher streaming quality uses more data". In 2010: median playback latency 265 ms, and only 8.8% of played data came from Spotify's servers (the rest from the local cache and other users). Slides: "towards end of a track, prefetch next one".
+- *What I concluded:* Spotify publicly controls data with quality per network, a local cache and next-track prefetching. It doesn't publish its buffer rules, so our adaptive buffer is our own design built on E1 to E6, not a copy. Spotify's lowest level (24 kbit/s) is much lower than ours (64 kbit/s), which is worth considering for Data Saver.
+- *Strength:* the support page is official and current. The 2010 paper is no longer online at its university page, so its prefetch detail comes from the talk slides.
+
+**Model · How much each buffer strategy should waste.** My calculation from E1, in `scripts/waste_model.swift` (run it with `swift scripts/waste_model.swift`).
+
+- *Assumptions:* a 3.5-minute song; skips after 30 s spread evenly over the rest of the song; the buffer fills instantly (fast network); E1's 2014 skip numbers.
+- *Result:* whole song at once wastes 84 s of audio per play (40% of downloaded data, 1.34 MB at 128 kbps); fixed 30 s ahead wastes 14 s (10%, 0.23 MB); adaptive (20 s, then the rest of the song after 30 s) wastes 19 s (13%, 0.31 MB).
+- *What I concluded:* adaptive should cut waste by about three quarters compared with the player's default on Wi-Fi, for 5 s more than a fixed 30 s buffer. Experiment 3 checks this prediction against real measurements.
 
 ## Plan
 
