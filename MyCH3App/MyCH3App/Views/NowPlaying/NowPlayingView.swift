@@ -50,14 +50,34 @@ struct NowPlayingView: View {
     }
 
     private var titles: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(shown.title)
-                .font(.title2.bold())
-                .foregroundStyle(Theme.primaryText)
-            Text(shown.artist)
-                .foregroundStyle(Theme.secondaryText)
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(shown.title)
+                    .font(.title2.bold())
+                    .foregroundStyle(Theme.primaryText)
+                Text(shown.artist)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let kbps = engine.qualityKbps {
+                qualityBadge(kbps)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // Orange: the live bitrate is part of the learning goal. It changes on its own
+    // when AVPlayer switches quality level, so the number rolls instead of jumping.
+    private func qualityBadge(_ kbps: Int) -> some View {
+        Text("\(kbps) kbps")
+            .font(.caption.weight(.semibold).monospacedDigit())
+            .foregroundStyle(Theme.accent)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .overlay(Capsule().stroke(Theme.accent, lineWidth: 1))
+            .contentTransition(.numericText())
+            .animation(.default, value: kbps)
+            .accessibilityLabel("Streaming quality, \(kbps) kilobits per second")
     }
 
     private var controls: some View {
@@ -108,8 +128,9 @@ struct NowPlayingView: View {
                 Text(engine.waitingReason ?? "Loading…")
                     .foregroundStyle(Theme.secondaryText)
             } else if engine.currentTrack != nil {
-                // Orange: this is the learning goal, made visible.
-                Text("Buffered \(Int(engine.bufferedAhead)) s ahead")
+                // Orange: this is the learning goal, made visible. Data used stays here
+                // until the Lab exists, so the adaptive buffer's effect can be seen.
+                Text("Buffered \(Int(engine.bufferedAhead)) s ahead · \(engine.bytesDownloaded.formatted(.byteCount(style: .file))) downloaded")
                     .foregroundStyle(Theme.accent)
             }
         }

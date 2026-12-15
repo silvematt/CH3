@@ -16,6 +16,19 @@ final class PlayerEngine {
     private(set) var errorMessage: String?
     private var timeControlStatus: AVPlayer.TimeControlStatus = .paused
 
+    // From the access log, for the current song.
+    private(set) var indicatedBitrate: Double?   // bits/s of the quality level playing now
+    private(set) var bytesDownloaded: Int64 = 0  // everything downloaded for this song so far
+
+    /// The quality level being heard, snapped to our encoding ladder (64/128/256 kbps,
+    /// as in make_hls.sh). The playlist advertises measured values like 63,646 bits/s,
+    /// which would read oddly on a badge.
+    var qualityKbps: Int? {
+        guard let indicatedBitrate else { return nil }
+        let kbps = indicatedBitrate / 1000
+        return [64, 128, 256].min { abs(Double($0) - kbps) < abs(Double($1) - kbps) }
+    }
+
     var isPlaying: Bool { timeControlStatus == .playing }
     var isBuffering: Bool { timeControlStatus == .waitingToPlayAtSpecifiedRate }
     /// True from the tap on, including while waiting for the network,
@@ -41,7 +54,10 @@ final class PlayerEngine {
     private var timeObserver: Any?
     // True between a seek request and its completion. The time observer may still report
     // the old position in that window, which would make the scrubber jump back.
-    private var isSeeking = false
+    @ObservationIgnored private var isSeeking = false
+    // Bookkeeping that no view reads; ignored so changing it never triggers a redraw.
+    @ObservationIgnored private var accessLogObserver: (any NSObjectProtocol)?
+    @ObservationIgnored private var lastAccessLogRead = ContinuousClock.now
 
     init() {
         observePlayer()
@@ -115,6 +131,11 @@ final class PlayerEngine {
             MainActor.assumeIsolated {
                 guard let self, !self.isSeeking else { return }
                 self.elapsed = time.seconds.isFinite ? time.seconds : 0
+                // The current access log event keeps growing without any notification,
+                // so re-read it about once a second while playing.
+                if ContinuousClock.now - self.lastAccessLogRead > .seconds(1) {
+                    self.refreshAccessLog()
+                }
             }
         }
     }
@@ -124,7 +145,22 @@ final class PlayerEngine {
         loadedRanges = []
         duration = 0
         errorMessage = nil
+        indicatedBitrate = nil
+        bytesDownloaded = 0
+        if let accessLogObserver {
+            NotificationCenter.default.removeObserver(accessLogObserver)
+            self.accessLogObserver = nil
+        }
         guard let item = player.currentItem else { return }
+
+        // A new log event means a new quality level (or a seek): update the badge right away.
+        accessLogObserver = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.newAccessLogEntryNotification,
+            object: item,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshAccessLog() }
+        }
 
         itemObservations = [
             item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
@@ -152,6 +188,32 @@ final class PlayerEngine {
                 Task { @MainActor in self.loadedRanges = ranges }
             },
         ]
+    }
+
+    private func refreshAccessLog() {
+        lastAccessLogRead = .now
+        guard let item = player.currentItem else { return }
+        Task {
+            // Apple's header: reading the log "may temporarily block the calling thread",
+            // so keep it off the main thread, where it would freeze the UI.
+            let log: AVPlayerItemAccessLog?
+            if #available(iOS 27, *) {
+                log = await item.accessLog   // iOS 27+: asynchronous, never blocks
+            } else {
+                log = await Task.detached { item.accessLog() }.value
+            }
+            // The song may have changed while we waited for the log.
+            guard item === player.currentItem, let events = log?.events, let latest = events.last else { return }
+            // AVERAGE-BANDWIDTH when the playlist has it (ours does), else the peak BANDWIDTH.
+            // Negative means "unknown" in the access log.
+            if latest.indicatedAverageBitrate > 0 {
+                indicatedBitrate = latest.indicatedAverageBitrate
+            } else if latest.indicatedBitrate > 0 {
+                indicatedBitrate = latest.indicatedBitrate
+            }
+            // Each event covers one stretch of playback, so the song's total is the sum of all.
+            bytesDownloaded = events.reduce(0) { $0 + max(0, $1.numberOfBytesTransferred) }
+        }
     }
 
     private static func describe(_ reason: AVPlayer.WaitingReason?) -> String? {

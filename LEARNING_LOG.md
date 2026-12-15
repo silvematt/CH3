@@ -48,3 +48,15 @@
 - Rules v1, from that evidence: 20 s ahead for the first 30 s, then the rest of the song; the rest of the song right away after a stall; same rules on mobile data; Data Saver lowers quality, not the buffer.
 - My model (`scripts/waste_model.swift`) predicts wasted audio per play: whole song at once 84 s (40% of downloads), fixed 30 s 14 s (10%), adaptive 19 s (13%). Experiment 3 will check this against real measurements.
 - Correction: my first notes said Spotify's 2010 paper describes next-track prefetching; the paper itself is no longer online, and the claim comes from its engineers' talk slides.
+
+## 2026-12-15 · Quality badge and the access log
+
+- Each player item keeps an access log: a list of events, one per stretch at one quality level. Each event has `indicatedBitrate` (the level's advertised bitrate), `observedBitrate` (the download speed the player measured) and `numberOfBytesTransferred`. A notification marks each new event, but the current event's numbers grow without one, so the engine re-reads the log about once a second while playing.
+- iOS 27 deprecates the old `accessLog()`. Apple's header says it "may temporarily block the calling thread" and strongly recommends keeping it off the main thread. iOS 27's `await item.accessLog` doesn't block; on iOS 17–26 the old call runs on a background thread.
+- The badge snaps the advertised bitrate to our levels (64, 128, 256 kbps), because the playlist advertises measured values like 63,646 bits/s.
+
+## 2026-12-15 · A cache I didn't write
+
+- Proven: with Network Link Conditioner at 100% Loss, Safari loaded nothing, but the app still played "September". The audio came from storage on the phone, not the network.
+- Proven: the app's own web cache (`Library/Caches/<bundle id>/Cache.db`, copied off the iPhone with `xcrun devicectl device copy from`) held only the cover-image request, which got a 404. No playlists, no segments. So the copy lives outside our app, in the iOS media system that downloads HLS for `AVPlayer`.
+- Not proven: why it stopped. Later the conditioner did slow playback down again. That fits GitHub Pages' `cache-control: max-age=600` (files may be kept for 10 minutes), but I didn't test it. Lesson: every experiment run must start cold, or it measures the cache instead of the network. My earlier "3G and Edge feel like Wi-Fi" runs were probably cache runs.

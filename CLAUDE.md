@@ -372,11 +372,21 @@ The Lab turns the learning goal into numbers: I change one thing, measure on a s
 | Bitrate over time | Sample `indicatedBitrate` every 2 s | Swift Charts step line |
 | Network | `NWPathMonitor`: interface, `isExpensive`, `isConstrained` | Wi-Fi or mobile, Low Data Mode |
 
-**Simulating bad networks:** on the iPhone, turn on Developer Mode, then go to Settings › Developer › Network Link Conditioner and pick a profile such as 3G, Edge or Very Bad Network. Run each experiment 3 times on the same profile and record the median.
+**Simulating bad networks:** on the iPhone, turn on Developer Mode, then go to Settings › Developer › Network Link Conditioner, pick a profile and turn on **Enable**. The built-in profiles (3G, Edge) weren't designed around our bitrates, so use these custom profiles, added in the same menu. They sit between our levels (64, 128, 256 kbps; peaks about 73, 141 and 278 kbps in `master.m3u8`):
+
+| Profile | Download | Upload | Delay | Loss | What we should see |
+| --- | --- | --- | --- | --- | --- |
+| Lab 200k | 200 kbps | 100 kbps | 150 ms | 0% | Too slow for 256: settles at 128 kbps |
+| Lab 100k | 100 kbps | 50 kbps | 200 ms | 0% | Too slow for 128: drops to 64 kbps, buffer grows slowly |
+| Lab 50k | 50 kbps | 30 kbps | 300 ms | 0% | Too slow even for 64: stalls |
+
+**Start every run cold.** iOS's media system keeps recently played audio outside the app (seen Dec 15: at 100% Loss the app still played while Safari loaded nothing). If a run plays from that copy, its numbers measure the cache, not the network. So each run uses a song nobody has played in the last 10+ minutes, and before a series I check at 100% Loss that the song doesn't start.
+
+Run each experiment 3 times on the same profile and record the median.
 
 **Experiments, in priority order:**
 
-1. One fixed quality level (point the player at `high/index.m3u8`) versus adaptive (`master.m3u8`) on 3G: stalls and startup time.
+1. One fixed quality level (point the player at `high/index.m3u8`) versus adaptive (`master.m3u8`) on Lab 200k: stalls and startup time.
 2. Segment length 2 s, 6 s and 10 s: startup time.
 3. **Adaptive buffer, one of the key experiments.** Setups: fixed 30 s, system decides (`0`) and adaptive (`BufferPolicy`); optionally fixed 5 s and 15 s. Run two scenarios for each setup:
    - Skip after 10 s: data used (MB), which shows the waste.
@@ -390,7 +400,7 @@ Log every run in `LEARNING_LOG.md` in this format:
 
 ```markdown
 ## 2026-12-18 · Experiment 1: fixed vs adaptive quality
-Profile: 3G · Track: track-id · 3 runs, median shown
+Profile: Lab 200k · Track: track-id · 3 runs, median shown
 | Setup | Startup (s) | Stalls | Data (MB) |
 | --- | --- | --- | --- |
 | Fixed 256 kbps | | | |
@@ -499,7 +509,7 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 
 **7. Present (Dec 22)**
 
-- [ ] Rehearse a 1-minute live demo on the Network Link Conditioner's 3G profile: watch the buffer, the quality drop and recovery
+- [ ] Rehearse a 1-minute live demo with the Lab 100k profile: watch the buffer, the quality drop and recovery
 
 ## External TestFlight checklist
 
