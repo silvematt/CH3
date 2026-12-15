@@ -21,3 +21,9 @@
 
 - The stream plays on my iPhone both in Safari (which plays HLS by itself) and in the app through `AVQueuePlayer`; pause and resume continue from the same spot.
 - The `.playback` audio session category keeps music playing with the Ring/Silent switch on silent. Without it, iOS treats the app's sound like a game's and mutes it.
+
+## 2026-12-15 · Watching the player (KVO)
+
+- AVPlayer doesn't push updates to SwiftUI: I observe `timeControlStatus`, `reasonForWaitingToPlay`, the item's `status`, `duration` and `loadedTimeRanges` with KVO, and the position with a periodic time observer every 0.25 s. Swift 6 rejects reading a `[weak self]` variable from a Task on another thread, so each closure takes `guard let self` first.
+- On Wi-Fi, "Buffered ahead" climbs to the end of the 2:29 song within seconds: with `preferredForwardBufferDuration = 0` the system decides, and on a fast network it downloads everything. Even if I skip after 10 s, the whole song has been downloaded. That's what the forward buffer experiment measures.
+- Airplane mode during loading stops playback, and when the network comes back it does not resume by itself; pause then play fixes it. AVPlayer doesn't always retry failed downloads when the connection returns, so a good player has to notice and restart loading itself.

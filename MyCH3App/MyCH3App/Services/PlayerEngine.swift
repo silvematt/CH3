@@ -6,28 +6,142 @@ import Observation
 @MainActor
 @Observable
 final class PlayerEngine {
-    // For now this is what the user asked for, not what the player is really doing.
-    // Next it becomes an observation of player.timeControlStatus, which also knows
-    // about "waiting for the network".
-    private(set) var isPlaying = false
+    // MARK: State the views read (all times in seconds)
+
+    private(set) var elapsed: Double = 0
+    private(set) var duration: Double = 0                     // 0 until the playlist is loaded
+    private(set) var loadedRanges: [ClosedRange<Double>] = [] // parts of the song already downloaded
+    private(set) var waitingReason: String?
+    private(set) var errorMessage: String?
+    private var timeControlStatus: AVPlayer.TimeControlStatus = .paused
+
+    var isPlaying: Bool { timeControlStatus == .playing }
+    var isBuffering: Bool { timeControlStatus == .waitingToPlayAtSpecifiedRate }
+    /// True from the tap on, including while waiting for the network,
+    /// so the button switches to "pause" immediately instead of after the download.
+    var wantsToPlay: Bool { timeControlStatus != .paused }
+
+    /// The end of the downloaded stretch that contains the playhead. Other loaded ranges
+    /// (for example before a seek) don't help: playback can't jump over a gap.
+    var bufferedUntil: Double {
+        loadedRanges.first { $0.contains(elapsed) }?.upperBound ?? elapsed
+    }
+    var bufferedAhead: Double { max(0, bufferedUntil - elapsed) }
+
+    // MARK: Player and observations
 
     // One player for the whole app, so two songs can never play at the same time.
     // AVQueuePlayer, not AVPlayer, so the next track can wait in the queue and preload.
     private let player = AVQueuePlayer()
+    // KVO stops as soon as a token is released, so the tokens are kept here.
+    // The engine lives as long as the app, so we never need to remove them.
+    private var playerObservations: [NSKeyValueObservation] = []
+    private var itemObservations: [NSKeyValueObservation] = []
+    private var timeObserver: Any?
+
+    init() {
+        observePlayer()
+    }
 
     func play(url: URL) {
         activateAudioSession()
-        // Only build a new item for a different song; otherwise play resumes where it paused.
-        if (player.currentItem?.asset as? AVURLAsset)?.url != url {
+        let current = player.currentItem
+        // A new item for a different song, or to retry after a failure;
+        // otherwise play resumes where it paused.
+        if (current?.asset as? AVURLAsset)?.url != url || current?.status == .failed {
             player.replaceCurrentItem(with: AVPlayerItem(url: url))
+        } else if duration > 0, elapsed >= duration - 0.5 {
+            // At the end, play() alone would do nothing; start the song again.
+            player.seek(to: .zero)
         }
         player.play()
-        isPlaying = true
     }
 
     func pause() {
         player.pause()
-        isPlaying = false
+    }
+
+    private func observePlayer() {
+        // .initial: also call once right away, so our copy starts in sync.
+        // Each closure copies the value, then hands it to the main actor, because
+        // AVFoundation doesn't promise to call KVO closures on the main thread.
+        // "guard let self" takes one fixed reference for that Task: the weak variable could turn
+        // nil while the Task reads it on another thread, which Swift 6 rejects as a data race.
+        playerObservations = [
+            player.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] player, _ in
+                guard let self else { return }
+                let status = player.timeControlStatus
+                Task { @MainActor in self.timeControlStatus = status }
+            },
+            player.observe(\.reasonForWaitingToPlay, options: [.initial, .new]) { [weak self] player, _ in
+                guard let self else { return }
+                let reason = player.reasonForWaitingToPlay
+                Task { @MainActor in self.waitingReason = PlayerEngine.describe(reason) }
+            },
+            // The item changes when we pick a song, and later when the queue advances
+            // by itself; either way its own properties need new observations.
+            player.observe(\.currentItem, options: [.initial, .new]) { [weak self] _, _ in
+                guard let self else { return }
+                Task { @MainActor in self.observeCurrentItem() }
+            },
+        ]
+
+        // Position has no KVO: it changes continuously. 0.25 s keeps the scrubber smooth
+        // without waking the app more often than the eye can see.
+        timeObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
+            queue: .main
+        ) { [weak self] time in
+            // We asked for the main queue, so we're already on the main actor.
+            MainActor.assumeIsolated {
+                self?.elapsed = time.seconds.isFinite ? time.seconds : 0
+            }
+        }
+    }
+
+    private func observeCurrentItem() {
+        itemObservations = []
+        loadedRanges = []
+        duration = 0
+        errorMessage = nil
+        guard let item = player.currentItem else { return }
+
+        itemObservations = [
+            item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+                guard let self else { return }
+                let message = item.status == .failed
+                    ? (item.error?.localizedDescription ?? "Playback failed")
+                    : nil
+                Task { @MainActor in self.errorMessage = message }
+            },
+            // For HLS the duration is unknown (NaN) until the playlist has been read.
+            item.observe(\.duration, options: [.initial, .new]) { [weak self] item, _ in
+                guard let self else { return }
+                let seconds = item.duration.seconds
+                Task { @MainActor in self.duration = seconds.isFinite ? seconds : 0 }
+            },
+            item.observe(\.loadedTimeRanges, options: [.initial, .new]) { [weak self] item, _ in
+                guard let self else { return }
+                let ranges = item.loadedTimeRanges.compactMap { value -> ClosedRange<Double>? in
+                    let range = value.timeRangeValue
+                    let start = range.start.seconds, end = range.end.seconds
+                    // A malformed range would crash ClosedRange, so skip it.
+                    guard start.isFinite, end.isFinite, start <= end else { return nil }
+                    return start...end
+                }
+                Task { @MainActor in self.loadedRanges = ranges }
+            },
+        ]
+    }
+
+    private static func describe(_ reason: AVPlayer.WaitingReason?) -> String? {
+        guard let reason else { return nil }
+        switch reason {
+        case .toMinimizeStalls: return "Buffering"
+        case .evaluatingBufferingRate: return "Measuring network speed"
+        case .noItemToPlay: return "Nothing to play"
+        default: return reason.rawValue
+        }
     }
 
     private func activateAudioSession() {

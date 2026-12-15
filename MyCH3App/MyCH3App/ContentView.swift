@@ -21,19 +21,46 @@ struct ContentView: View {
                 .foregroundStyle(.secondary)
 
             Button {
-                if engine.isPlaying {
+                if engine.wantsToPlay {
                     engine.pause()
                 } else {
                     engine.play(url: testStream)
                 }
             } label: {
-                Image(systemName: engine.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                Image(systemName: engine.wantsToPlay ? "pause.circle.fill" : "play.circle.fill")
                     .font(.system(size: 72))
             }
             // Icon-only button: VoiceOver needs words, not "play.circle.fill".
-            .accessibilityLabel(engine.isPlaying ? "Pause" : "Play")
+            .accessibilityLabel(engine.wantsToPlay ? "Pause" : "Play")
+
+            observationReadout
         }
         .padding()
+    }
+
+    // Temporary: shows the raw observations so we can watch them change on the device.
+    // The Now Playing screen replaces it with the scrubber and status line.
+    private var observationReadout: some View {
+        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+            GridRow { Text("Status"); Text(statusText) }
+            GridRow { Text("Position"); Text("\(time(engine.elapsed)) / \(time(engine.duration))") }
+            GridRow { Text("Buffered until"); Text(time(engine.bufferedUntil)) }
+            GridRow { Text("Buffered ahead"); Text("\(Int(engine.bufferedAhead)) s") }
+            if let error = engine.errorMessage {
+                GridRow { Text("Error"); Text("\(error) · tap play to retry").foregroundStyle(.red) }
+            }
+        }
+        .font(.callout.monospacedDigit())
+    }
+
+    private var statusText: String {
+        if engine.isPlaying { return "Playing" }
+        if engine.isBuffering { return "Waiting · \(engine.waitingReason ?? "…")" }
+        return "Paused"
+    }
+
+    private func time(_ seconds: Double) -> String {
+        Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
     }
 }
 
