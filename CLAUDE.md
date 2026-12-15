@@ -289,9 +289,9 @@ It's one of the main reasons I'm building the app. Every rule below rests on a s
 - **Output:** the target for `preferredForwardBufferDuration`, in seconds.
 - `PlayerEngine` asks the policy again when an input changes (every few seconds of listening, a network change, a stall) and sets the answer on the current item.
 
-**Rules, version 1.** Each rule comes from the evidence; Experiment 3 checks them on the device.
+**Rules, version 1.** Claude's proposals, from the evidence. I decide the numbers; Experiment 3 then checks them on the device.
 
-| Situation | Buffer target | Why (evidence) |
+| Situation | Proposed target | Why (evidence) |
 | --- | --- | --- |
 | First 30 s of a song | 20 s ahead | 35% of plays end here (E1), so download little. 30 s is the latest point in the skip data, and most skips are over by about 20 s (E1). Not lower than 20 s: a low buffer makes stalls more likely (E6); 20 s is about 3 segments. Experiment 3 checks that it doesn't stall more than a fixed 30 s |
 | Listened 30 s or more | The rest of the song | 79% of these plays are finished (E1), so the download is rarely wasted. One big download lets the radio sleep (E4, E5). Once downloaded, no signal loss can stop the song |
@@ -311,7 +311,7 @@ So adaptive should cut waste by about three quarters compared with the default o
 
 **Make it visible:** show the current target on Now Playing's status line and in the Lab, so the demo shows it change from "20 s" to "whole song".
 
-**How we build it.** Claude writes the code and explains it. I want the high-level view: what each rule does and which evidence it rests on. When a rule changes, update its evidence or experiment result in the same commit.
+**How we build it.** Before any code, Claude explains the idea and the trade-off of each rule, with its evidence, and I decide the numbers. Claude writes the code. When a rule changes, update its evidence or experiment result in the same commit.
 
 ## Smart prefetching
 
