@@ -289,9 +289,9 @@ It's one of the main reasons I'm building the app. Every rule below rests on a s
 - **Output:** the target for `preferredForwardBufferDuration`, in seconds.
 - `PlayerEngine` asks the policy again when an input changes (every few seconds of listening, a network change, a stall) and sets the answer on the current item.
 
-**Rules, version 1.** Claude's proposals, from the evidence. I decide the numbers; Experiment 3 then checks them on the device.
+**Rules, version 1.** Proposed by Claude from the evidence; I decided to keep all four numbers on Dec 15. Experiment 3 checks them on the device.
 
-| Situation | Proposed target | Why (evidence) |
+| Situation | Target | Why (evidence) |
 | --- | --- | --- |
 | First 30 s of a song | 20 s ahead | 35% of plays end here (E1), so download little. 30 s is the latest point in the skip data, and most skips are over by about 20 s (E1). Not lower than 20 s: a low buffer makes stalls more likely (E6); 20 s is about 3 segments. Experiment 3 checks that it doesn't stall more than a fixed 30 s |
 | Listened 30 s or more | The rest of the song | 79% of these plays are finished (E1), so the download is rarely wasted. One big download lets the radio sleep (E4, E5). Once downloaded, no signal loss can stop the song |
