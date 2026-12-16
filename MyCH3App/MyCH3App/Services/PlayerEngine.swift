@@ -58,13 +58,13 @@ final class PlayerEngine {
     // Bookkeeping that no view reads; ignored so changing it never triggers a redraw.
     @ObservationIgnored private var accessLogObserver: (any NSObjectProtocol)?
     @ObservationIgnored private var lastAccessLogRead = ContinuousClock.now
+    @ObservationIgnored private var playTask: Task<Void, Never>?
 
     init() {
         observePlayer()
     }
 
     func play(_ track: Track) {
-        activateAudioSession()
         // A new item for a different song, or to retry after a failure;
         // otherwise play resumes where it paused.
         if track.id != currentTrack?.id || player.currentItem?.status == .failed {
@@ -74,10 +74,19 @@ final class PlayerEngine {
             // At the end, play() alone would do nothing; start the song again.
             seek(to: 0)
         }
-        player.play()
+        // The item already starts loading while the audio session activates;
+        // sound starts once the session is ready, so it plays with our category.
+        playTask?.cancel()
+        playTask = Task {
+            await activateAudioSession()
+            guard !Task.isCancelled else { return }
+            player.play()
+        }
     }
 
     func pause() {
+        // A play still waiting for the audio session must not start after this pause.
+        playTask?.cancel()
         player.pause()
     }
 
@@ -226,14 +235,20 @@ final class PlayerEngine {
         }
     }
 
-    private func activateAudioSession() {
+    private func activateAudioSession() async {
         // .playback: this is a music app. Without it, the Ring/Silent switch mutes us.
         // .longFormAudio tells iOS we play music or podcasts, which matters for AirPlay
         // and for how the system routes audio.
         let session = AVAudioSession.sharedInstance()
         do {
             try session.setCategory(.playback, mode: .default, policy: .longFormAudio)
-            try session.setActive(true)
+            // Apple's header: activating "is a synchronous (blocking) operation", so not on
+            // the main thread, where it would freeze the UI.
+            if #available(iOS 27, *) {
+                _ = try await session.activate(options: [])  // iOS 27+: asynchronous, never blocks
+            } else {
+                try await Task.detached { try AVAudioSession.sharedInstance().setActive(true) }.value
+            }
         } catch {
             print("Audio session error: \(error)")
         }

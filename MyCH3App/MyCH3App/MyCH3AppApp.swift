@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 @main
 struct MyCH3AppApp: App {
@@ -19,6 +20,13 @@ struct MyCH3AppApp: App {
             // the full-screen view that opens from the mini-player.
             NowPlayingView(track: .september)
                 .environment(engine)
+                #if DEBUG
+                // Testing only: the screen stays on, so a run can be watched without touching
+                // the phone. Not for listeners: Apple says "Most apps should let the system turn
+                // off the screen when the idle timer elapses. This includes audio apps."
+                // iOS applies it only while the app is on screen.
+                .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+                #endif
         }
     }
 }

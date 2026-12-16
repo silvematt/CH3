@@ -60,3 +60,8 @@
 - Proven: with Network Link Conditioner at 100% Loss, Safari loaded nothing, but the app still played "September". The audio came from storage on the phone, not the network.
 - Proven: the app's own web cache (`Library/Caches/<bundle id>/Cache.db`, copied off the iPhone with `xcrun devicectl device copy from`) held only the cover-image request, which got a 404. No playlists, no segments. So the copy lives outside our app, in the iOS media system that downloads HLS for `AVPlayer`.
 - Not proven: why it stopped. Later the conditioner did slow playback down again. That fits GitHub Pages' `cache-control: max-age=600` (files may be kept for 10 minutes), but I didn't test it. Lesson: every experiment run must start cold, or it measures the cache instead of the network. My earlier "3G and Edge feel like Wi-Fi" runs were probably cache runs.
+
+## 2026-12-16 · Screen awake and the audio session off the main thread
+
+- `UIApplication.shared.isIdleTimerDisabled = true` keeps the screen on while the app is open. Apple: "Most apps should let the system turn off the screen when the idle timer elapses. This includes audio apps." So only debug builds use it, to watch test runs; music with the screen off is background playback's job.
+- Xcode warned that `setActive(true)` "can lead to UI unresponsiveness if called on the main thread". Apple's header: activation "is a synchronous (blocking) operation". iOS 27 adds `activate(options:)`, which doesn't block; older iOS runs the old call on a background thread. `play()` now waits for the session, and a pause cancels a play still waiting.
