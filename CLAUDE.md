@@ -217,7 +217,10 @@ MyCH3App/MyCH3App/
   Views/Lab/PlaybackLabView.swift
   Views/Lab/BitrateChart.swift
   Views/About/AboutView.swift       // music credits
+  Views/Launch/IconMark.swift       // the icon's shapes, shared with the launch image script
+  Views/Launch/LaunchIntroView.swift
 scripts/make_hls.sh
+scripts/make_launch_image.swift
 scripts/build_library.swift
 tracks.csv
 LEARNING_LOG.md
@@ -457,6 +460,20 @@ Every design decision rests on sources I can cite. Each entry: the source, what 
 - *What I concluded:* Spotify publicly controls data with quality per network, a local cache and next-track prefetching. It doesn't publish its buffer rules, so our adaptive buffer is our own design built on E1 to E6, not a copy. Spotify's lowest level (24 kbit/s) is much lower than ours (64 kbit/s), which is worth considering for Data Saver.
 - *Strength:* the support page is official and current. The 2010 paper is no longer online at its university page, so its prefetch detail comes from the talk slides.
 
+**E8 · What Apple says about launch screens.** Apple Human Interface Guidelines, [Launching](https://developer.apple.com/design/human-interface-guidelines/launching) (read Dec 16).
+
+- *What it says:* "Design a launch screen that's nearly identical to the first screen of your app or game. If you include elements that look different when launching completes, people may experience an unpleasant flash between the launch screen and your first screen." "Downplay the launch experience. A launch screen isn't part of an onboarding experience or a splash screen, and it isn't an opportunity for artistic expression." "Don't advertise. The launch screen isn't a branding opportunity." But since June 2024: "If you don't provide an onboarding experience, you might display your splash screen as soon as launching completes."
+- *What I concluded:* the white screen at launch was the "unpleasant flash" (an empty launch screen is white in light mode), so the launch screen now matches the intro's first frame. The animation itself is a splash screen shown after launch, which Apple allows; it isn't the launch screen.
+- *Used for:* the launch screen and the intro.
+- *Strength:* official guidance; it gives no numbers for how long a splash may last.
+
+**E9 · How long people wait without losing their train of thought.** Jakob Nielsen, ["Response Times: The 3 Important Limits"](https://www.nngroup.com/articles/response-times-3-important-limits/), Nielsen Norman Group, from his book *Usability Engineering* (1993).
+
+- *What it says:* "0.1 second is about the limit for having the user feel that the system is reacting instantaneously". "1.0 second is about the limit for the user's flow of thought to stay uninterrupted, even though the user will notice the delay." "10 seconds is about the limit for keeping the user's attention focused on the dialogue."
+- *What I concluded:* the intro should stay around 1 s, so it reads as a flourish and not a wait, in an app whose whole point is less waiting. The first version took 0.7 s and felt too quick on the device, so I chose 1.2 s (Dec 16): a conscious choice slightly past the limit. The split inside it is taste, tuned on the device.
+- *Used for:* the intro's length.
+- *Strength:* a classic, widely cited, but from 1993 and based on experience and older research rather than a new measurement.
+
 **Model · How much each buffer strategy should waste.** My calculation from E1, in `scripts/waste_model.swift` (run it with `swift scripts/waste_model.swift`).
 
 - *Assumptions:* a 3.5-minute song; skips after 30 s spread evenly over the rest of the song; the buffer fills instantly (fast network); E1's 2014 skip numbers.
@@ -503,6 +520,7 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 - [ ] Run experiments 1 to 3; fill in `LEARNING_LOG.md`
 - [ ] Lock Screen controls, remote commands, interruptions, route changes
 - [ ] VoiceOver labels, Dynamic Type, error and retry states, About screen with credits
+- [x] Launch screen that matches the app (no white flash) and a 1.2 s intro on every cold launch (side quest, Dec 16; may move to onboarding later)
 - [ ] If time: the bitrate chart; the airplane-mode test (airplane mode on, tap play, airplane mode off, wait 30 s; if it doesn't recover, restart loading when `NetworkMonitor` reports the connection is back)
 
 **6. Ship (deliverable due Dec 21)**

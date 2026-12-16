@@ -14,23 +14,33 @@ struct MyCH3AppApp: App {
     // (Library, mini-player, Now Playing, Lab) talks to the same player.
     @State private var engine = PlayerEngine()
     @Environment(\.scenePhase) private var scenePhase
+    // App state lives as long as the app's process, so the intro plays on a cold launch
+    // and not when the app comes back from the background.
+    @State private var showsIntro = true
 
     var body: some Scene {
         WindowGroup {
-            // Now Playing is the whole app for now; with the Library it becomes
-            // the full-screen view that opens from the mini-player.
-            NowPlayingView(track: .september)
-                .environment(engine)
-                // While the app is on screen, the screen stays on, so the buffer and the numbers
-                // can be watched without touching the phone. Once it leaves the screen, the phone
-                // sleeps normally and the music goes on in the background.
-                // Chosen on purpose (Dec 16) against Apple's default advice: "Most apps should let
-                // the system turn off the screen when the idle timer elapses. This includes audio apps."
-                // Switched off explicitly, because Apple doesn't document what happens to the
-                // setting when an app leaves the screen.
-                .onChange(of: scenePhase, initial: true) { _, phase in
-                    UIApplication.shared.isIdleTimerDisabled = (phase == .active)
+            ZStack {
+                // Now Playing is the whole app for now; with the Library it becomes
+                // the full-screen view that opens from the mini-player.
+                NowPlayingView(track: .september)
+                    .environment(engine)
+                    // While the app is on screen, the screen stays on, so the buffer and the numbers
+                    // can be watched without touching the phone. Once it leaves the screen, the phone
+                    // sleeps normally and the music goes on in the background.
+                    // Chosen on purpose (Dec 16) against Apple's default advice: "Most apps should let
+                    // the system turn off the screen when the idle timer elapses. This includes audio apps."
+                    // Switched off explicitly, because Apple doesn't document what happens to the
+                    // setting when an app leaves the screen.
+                    .onChange(of: scenePhase, initial: true) { _, phase in
+                        UIApplication.shared.isIdleTimerDisabled = (phase == .active)
+                    }
+
+                // On top of the app, which is already loading underneath while it plays.
+                if showsIntro {
+                    LaunchIntroView { showsIntro = false }
                 }
+            }
         }
     }
 }

@@ -80,3 +80,9 @@
 
 - Decision change: the screen now stays on in release builds too, but only while the app is on screen. SwiftUI's `scenePhase` says when the app is `.active`; the idle timer is disabled then and re-enabled for any other phase, so in the background the phone sleeps and the music goes on. A conscious trade-off against Apple's advice for audio apps (battery), so a demo or test can be watched hands-free.
 - Switched off explicitly because Apple's page doesn't say what happens to `isIdleTimerDisabled` when an app leaves the screen. My earlier comment claimed iOS handles it; that was unverified, so it's gone.
+
+## 2026-12-16 · Launch screen and intro
+
+- The launch screen is a still picture iOS shows before any app code runs (Info.plist › `UILaunchScreen`: a colour and an image); it can't animate. Ours was empty, so it was white in light mode, then the dark app appeared: Apple calls that "an unpleasant flash" (E8). It's now `#121212` with the icon's mark, drawn by `scripts/make_launch_image.swift` from the same numbers (`IconMark.swift`, measured from the icon's pixels) as the SwiftUI intro, so the hand-over can't be seen.
+- First version started the animation as soon as the view existed: a simulator screen recording showed it played out unseen behind iOS's launch picture. Starting it when `scenePhase` becomes `.active` fixed it. Measured in the recording: iOS's zoom ~0.3 s, then our intro 0.7 s (bars 0.4 s, hold 0.1 s, fade 0.2 s), tap to usable app ~1.0 s, mark steady within 1 pt at the hand-over. Under Nielsen's 1-second limit (E9). Reduce Motion: only the fade.
+- On the iPhone it felt good but too quick. Now the bars fill to the very end, one after the other (buffered 0.45 s, then played 0.45 s), plus the hold and fade: 1.2 s in total, a conscious choice slightly past the 1-second limit.
