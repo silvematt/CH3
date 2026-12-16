@@ -3,6 +3,8 @@ import SwiftUI
 struct NowPlayingView: View {
     @Environment(PlayerEngine.self) private var engine
     @Environment(\.dismiss) private var dismiss
+    /// How far the screen has been pulled down by a swipe; 0 when it's not being dragged.
+    @State private var dragOffset: CGFloat = 0
     /// What to show before anything plays; once a song is playing, the engine's track wins.
     let track: Track
 
@@ -29,7 +31,33 @@ struct NowPlayingView: View {
         .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.nowPlayingBackground)
+        .offset(y: dragOffset)
+        .gesture(swipeToClose)
+        // The screen paints its own black above, so the presentation itself can be clear:
+        // that way the Library shows through while the screen is pulled down.
+        .presentationBackground(.clear)
+        // VoiceOver's "escape" gesture (two-finger scrub) closes it too, like the chevron.
+        .accessibilityAction(.escape) { dismiss() }
         .preferredColorScheme(.dark)
+    }
+
+    // Swipe down anywhere to close, as in Spotify and Apple Music. The screen follows the finger;
+    // let go far enough down, or with a quick flick, and it closes, otherwise it springs back.
+    // The two distances are tuned by feel on the device, not taken from a source. The scrubber
+    // keeps working: a drag that starts on it belongs to the scrubber, not to this gesture.
+    private var swipeToClose: some Gesture {
+        DragGesture(minimumDistance: 20)
+            .onChanged { value in
+                // Only downwards: pulling up has nowhere to go.
+                dragOffset = max(0, value.translation.height)
+            }
+            .onEnded { value in
+                if value.translation.height > 250 || value.predictedEndTranslation.height > 600 {
+                    dismiss()
+                } else {
+                    withAnimation(.spring(duration: 0.3)) { dragOffset = 0 }
+                }
+            }
     }
 
     private var artwork: some View {

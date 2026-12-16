@@ -113,3 +113,8 @@
 - `AVQueuePlayer` drops a finished song by default (`actionAtItemEnd = .advance`) and is left with nothing. Set to `.pause`, it stays on the song, and `didPlayToEndTimeNotification` starts the next one from our list. Next-track preloading (Milestone 4) will change this again.
 - Previous restarts the song after 3 s and goes back a song before that: a common player convention, and the 3 s is my choice, not a measurement. `failedToPlayToEndTimeNotification` now shows the retry message too.
 - Closing Now Playing after skipping brought me back to where I had started in the list. Now the Library scrolls the playing song to the middle (`ScrollViewReader.scrollTo(id, anchor: .center)`) as Now Playing closes, and only if the song changed there; it never scrolls by itself while the list is on screen. Checked on the iPhone: no visible jump.
+
+## 2026-12-16 · Swipe down to close Now Playing
+
+- A `DragGesture` on the whole screen moves Now Playing with the finger; `.presentationBackground(.clear)` lets the Library show through above it (checked in the simulator with the screen held 300 pt down). The scrubber keeps its own drag, because a gesture on a child view wins over one on its parent.
+- It closes past 250 pt of drag or a flick that would carry 600 pt; otherwise it springs back. I tuned both on the iPhone from 150 and 400, which closed too easily. VoiceOver's escape gesture closes it too.
