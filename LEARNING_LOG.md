@@ -70,3 +70,8 @@
 
 - `BufferPolicy` is a plain function: seconds listened and stalls in, buffer target out. 20 s ahead for the first 30 s of listening, then the whole song; after a stall, the whole song at once. The engine counts real listening time (a seek doesn't count, because the skip data in E1 is about listening) and sets `preferredForwardBufferDuration` on the item before it starts loading, and again whenever the answer changes.
 - On the iPhone over Wi-Fi the player now keeps about 20 s ahead at the start, instead of downloading the whole song in the first seconds, and switches to the whole song at 0:30. Checked by eye, not measured yet: Experiment 3 measures data used and stalls.
+
+## 2026-12-16 · Background playback
+
+- iOS suspends an app soon after it leaves the screen, and a suspended app can't play. `UIBackgroundModes` = `audio` in the Info.plist tells iOS the app plays audio the user hears, so it keeps running while it plays; the `.playback` session category is the other half. Xcode's + Capability › Background Modes › Audio writes the key into a small `Info.plist` and excludes that file from the app's resources (the project's synchronized folder would otherwise copy it in as well).
+- On the iPhone: music keeps playing with the screen locked and from the Home Screen. The Lock Screen doesn't show the song yet; that needs `MPNowPlayingInfoCenter`.

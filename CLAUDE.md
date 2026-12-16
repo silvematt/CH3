@@ -478,9 +478,9 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 **2. Engine and Now Playing**
 
 - [x] `PlayerEngine` with observations; Now Playing with the buffered scrubber, play/pause, seek
-- [ ] Quality badge with the live bitrate (access log)
+- [x] Quality badge with the live bitrate (access log): shows the level `AVPlayer` has chosen
 - [x] Adaptive buffer, first version: `BufferPolicy` with the listening-time rule and the stall rule; buffer target on the status line
-- [ ] Background playback (Background Modes › Audio)
+- [x] Background playback (Background Modes › Audio)
 
 **3. Library and queue**
 
