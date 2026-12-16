@@ -54,7 +54,7 @@ The app has three screens, matching the Challenge Response collage. The collage 
 
 | Screen | What it shows | Inspired by |
 | --- | --- | --- |
-| Library + mini-player | Track list with artwork, title, artist. A mini-player stays above the tab bar on every screen: artwork, title, play/pause, and a thin line under it showing played and buffered audio. Tapping it opens Now Playing. | Spotify library and player bar, Apple Music mini-player |
+| Library + mini-player | Track list with artwork, title, artist. A mini-player stays above the tab bar on every screen: artwork, title, play/pause, and a thin line under it showing played and buffered audio. Tapping it opens Now Playing; tapping a song only plays it, without leaving the list (decided Dec 16). | Spotify library and player bar, Apple Music mini-player |
 | Now Playing | Large artwork, title, artist, a quality badge with the live bitrate, a scrubber with three layers (played, buffered, not loaded), playback controls, a status line such as "Buffered 24 s ahead · Wi-Fi" | Spotify controls and progress bar, Apple Music quality badge |
 | Playback Lab | Live metrics: tap-to-sound time, stalls, current bitrate, buffered seconds, buffer target, data used, MB prefetched and prefetch hit rate. A bitrate-over-time chart only if there's time | New: my learning goal |
 

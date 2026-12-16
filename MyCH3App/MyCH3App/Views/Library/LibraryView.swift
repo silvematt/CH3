@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The first screen: every song in the catalog. Tapping one plays it and opens Now Playing.
-/// The mini-player and the artwork cache come in the next steps.
+/// The first screen: every song in the catalog. Tapping one plays it; the mini-player at the
+/// bottom opens Now Playing.
+/// The artwork cache comes in the next step.
 struct LibraryView: View {
     @Environment(TrackCatalog.self) private var catalog
     @Environment(PlayerEngine.self) private var engine
@@ -23,6 +24,18 @@ struct LibraryView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.background)
             .navigationTitle("Library")
+            // In the safe-area inset, not on top: the list then stops above the bar, so the last
+            // songs and the footer can still scroll into view instead of hiding behind it.
+            .safeAreaInset(edge: .bottom) {
+                if let track = engine.currentTrack {
+                    MiniPlayerView(track: track) { nowPlaying = track }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        // Solid down to the screen's bottom edge, so songs don't show through
+                        // around the bar and under the home indicator.
+                        .background(Theme.background)
+                }
+            }
         }
         .preferredColorScheme(.dark)
         .fullScreenCover(item: $nowPlaying) { track in
@@ -38,7 +51,7 @@ struct LibraryView: View {
                     TrackRow(
                         track: track,
                         playback: playback(of: track),
-                        open: { open(track) },
+                        play: { play(track) },
                         togglePlayback: { togglePlayback(track) }
                     )
                     // Narrower insets than the default, because each row now has its own inner
@@ -67,11 +80,11 @@ struct LibraryView: View {
         }
     }
 
-    private func open(_ track: Track) {
-        // The list as shown becomes the queue for next and previous. For the song
-        // already loaded, play resumes instead of starting over.
+    private func play(_ track: Track) {
+        // Tapping a song only plays it, so picking songs stays in the list; Now Playing opens
+        // from the mini-player (decided Dec 16). The list as shown becomes the queue for next
+        // and previous. For the song already loaded, play resumes instead of starting over.
         engine.play(track, in: catalog.tracks)
-        nowPlaying = track
     }
 
     /// Only the loaded song has a playback state; every other row has none.
@@ -144,14 +157,14 @@ private struct TrackRow: View {
     let track: Track
     /// nil for every song except the loaded one.
     let playback: Playback?
-    let open: () -> Void
+    let play: () -> Void
     let togglePlayback: () -> Void
 
     private var isCurrent: Bool { playback != nil }
 
     var body: some View {
         HStack(spacing: 4) {
-            Button(action: open) {
+            Button(action: play) {
                 HStack(spacing: 12) {
                     cover
                     VStack(alignment: .leading, spacing: 2) {
@@ -194,7 +207,8 @@ private struct TrackRow: View {
             }
         }
         // Two buttons in one list row: with the default style the whole row would act as one
-        // button and every tap would open Now Playing. The plain style keeps them separate.
+        // button, and a tap on pause would also hit the row's own action. The plain style keeps
+        // them separate.
         .buttonStyle(.plain)
         // Every row gets the same padding, so the outline below doesn't shift the playing row.
         .padding(.horizontal, 8)
