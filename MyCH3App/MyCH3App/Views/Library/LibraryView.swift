@@ -34,9 +34,12 @@ struct LibraryView: View {
     private var songList: some View {
         List {
             ForEach(catalog.tracks) { track in
-                Button { open(track) } label: {
-                    TrackRow(track: track, isCurrent: engine.currentTrack?.id == track.id)
-                }
+                TrackRow(
+                    track: track,
+                    playback: playback(of: track),
+                    open: { open(track) },
+                    togglePlayback: { togglePlayback(track) }
+                )
                 // Narrower insets than the default, because each row now has its own inner
                 // padding: that keeps the playing song's outline clear of its cover and text.
                 .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 12))
@@ -57,6 +60,18 @@ struct LibraryView: View {
         // For the song already loaded, play() resumes instead of starting over.
         engine.play(track)
         nowPlaying = track
+    }
+
+    /// Only the loaded song has a playback state; every other row has none.
+    private func playback(of track: Track) -> TrackRow.Playback? {
+        guard engine.currentTrack?.id == track.id else { return nil }
+        if engine.isBuffering { return .loading }
+        return engine.wantsToPlay ? .playing : .paused
+    }
+
+    /// Play/pause from the list, without opening Now Playing.
+    private func togglePlayback(_ track: Track) {
+        if engine.wantsToPlay { engine.pause() } else { engine.play(track) }
     }
 
     // Orange: launch timing is part of the learning goal. It moves to the Lab once that exists.
@@ -104,40 +119,66 @@ struct LibraryView: View {
     }
 }
 
-/// One song: cover, title, artist, length.
+/// One song: cover, title, artist, length. The loaded song also gets a speaker icon,
+/// a play/pause button and an orange outline.
 private struct TrackRow: View {
+    enum Playback { case playing, loading, paused }
+
     let track: Track
-    let isCurrent: Bool
+    /// nil for every song except the loaded one.
+    let playback: Playback?
+    let open: () -> Void
+    let togglePlayback: () -> Void
+
+    private var isCurrent: Bool { playback != nil }
 
     var body: some View {
-        HStack(spacing: 12) {
-            AsyncImage(url: track.artworkURL) { image in
-                image.resizable().scaledToFill()
-            } placeholder: {
-                Theme.card
+        HStack(spacing: 4) {
+            Button(action: open) {
+                HStack(spacing: 12) {
+                    cover
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(track.title)
+                            .foregroundStyle(Theme.primaryText)
+                        Text(track.artist)
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    .lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(track.durationSeconds.minuteSecond)
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                // The whole area is the tap target, empty space included, not only the text.
+                .contentShape(Rectangle())
             }
-            .frame(width: 48, height: 48)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .accessibilityValue(isCurrent ? "Now playing" : "")
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(track.title)
+            if let playback {
+                Image(systemName: playback == .paused ? "speaker.fill" : "speaker.wave.2.fill")
                     .foregroundStyle(Theme.primaryText)
-                Text(track.artist)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.secondaryText)
+                    .padding(.leading, 8)
+                    .accessibilityHidden(true) // the row already says "Now playing"
+                Button(action: togglePlayback) {
+                    Group {
+                        if playback == .loading {
+                            ProgressView().tint(Theme.primaryText)
+                        } else {
+                            Image(systemName: playback == .paused ? "play.fill" : "pause.fill")
+                                .font(.title3)
+                                .foregroundStyle(Theme.primaryText)
+                        }
+                    }
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel(playback == .paused ? "Play \(track.title)" : "Pause \(track.title)")
             }
-            .lineLimit(1)
-
-            Spacer(minLength: 8)
-
-            if isCurrent {
-                Image(systemName: "speaker.wave.2.fill")
-                    .foregroundStyle(Theme.primaryText)
-            }
-            Text(track.durationSeconds.minuteSecond)
-                .font(.subheadline.monospacedDigit())
-                .foregroundStyle(Theme.secondaryText)
         }
+        // Two buttons in one list row: with the default style the whole row would act as one
+        // button and every tap would open Now Playing. The plain style keeps them separate.
+        .buttonStyle(.plain)
         // Every row gets the same padding, so the outline below doesn't shift the playing row.
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
@@ -148,10 +189,16 @@ private struct TrackRow: View {
                 .stroke(Theme.accent, lineWidth: 1.5)
                 .opacity(isCurrent ? 1 : 0)
         }
-        // The whole row is the tap target, not only the text.
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(isCurrent ? "Now playing" : "")
+    }
+
+    private var cover: some View {
+        AsyncImage(url: track.artworkURL) { image in
+            image.resizable().scaledToFill()
+        } placeholder: {
+            Theme.card
+        }
+        .frame(width: 48, height: 48)
+        .clipShape(RoundedRectangle(cornerRadius: 4))
     }
 }
 
