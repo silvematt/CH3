@@ -50,6 +50,14 @@ final class PlayerEngine {
     @ObservationIgnored private var secondsListened: Double = 0
     @ObservationIgnored private var lastTickPosition: Double?
 
+    // MARK: Queue: the list a song was started from, so next and previous follow its order
+
+    /// A copy of the list taken at the tap: if the Library refreshes mid-song, the order
+    /// being listened through doesn't change underneath.
+    private(set) var queue: [Track] = []
+    private(set) var queueIndex: Int?
+    var hasNext: Bool { queueIndex.map { $0 + 1 < queue.count } ?? false }
+
     // MARK: Player and observations
 
     // One player for the whole app, so two songs can never play at the same time.
@@ -69,13 +77,41 @@ final class PlayerEngine {
     @ObservationIgnored private var playTask: Task<Void, Never>?
 
     init() {
+        // By default a queue player drops a finished song and is left with nothing to play.
+        // Pausing on it instead lets the end notification pick the next song from our list.
+        // Next-track preloading (Milestone 4) will hand the player its next song in advance.
+        player.actionAtItemEnd = .pause
         observePlayer()
     }
 
+    /// Starts a song from a list; next and previous then move through that list.
+    func play(_ track: Track, in list: [Track]) {
+        queue = list
+        queueIndex = list.firstIndex { $0.id == track.id }
+        play(track)
+    }
+
+    func next() {
+        guard let index = queueIndex, index + 1 < queue.count else { return }
+        queueIndex = index + 1
+        play(queue[index + 1])
+    }
+
+    /// As in most players, past the first seconds "previous" restarts the song, and only a
+    /// press near the start goes back a song. The 3 s threshold is our choice, not a measurement.
+    func previous() {
+        guard let index = queueIndex, index > 0, elapsed < 3 else {
+            seek(to: 0)
+            return
+        }
+        queueIndex = index - 1
+        play(queue[index - 1])
+    }
+
     func play(_ track: Track) {
-        // A new item for a different song, or to retry after a failure;
+        // A new item for a different song, or to retry after an error;
         // otherwise play resumes where it paused.
-        if track.id != currentTrack?.id || player.currentItem?.status == .failed {
+        if track.id != currentTrack?.id || player.currentItem?.status == .failed || errorMessage != nil {
             currentTrack = track
             let item = AVPlayerItem(url: track.streamURL)
             // Before the item starts loading: left at 0, the player would decide, and on
@@ -197,6 +233,21 @@ final class PlayerEngine {
                     self.stallsThisSong += 1
                     self.updateBufferTarget()
                 }
+            },
+            // The song finished: carry on down the list, like any music app.
+            NotificationCenter.default.addObserver(
+                forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.next() }
+            },
+            // The song broke off midway, for example because its files left the CDN:
+            // show the retry message instead of a silent, frozen screen.
+            NotificationCenter.default.addObserver(
+                forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main
+            ) { [weak self] notification in
+                let error = notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+                let message = error?.localizedDescription ?? "Playback stopped"
+                MainActor.assumeIsolated { self?.errorMessage = message }
             },
         ]
 

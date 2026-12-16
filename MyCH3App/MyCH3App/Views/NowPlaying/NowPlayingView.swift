@@ -96,9 +96,7 @@ struct NowPlayingView: View {
 
     private var controls: some View {
         HStack(spacing: 48) {
-            // Until the queue exists, "previous" restarts the song, as most players do
-            // once a song has been playing for a few seconds.
-            Button { engine.seek(to: 0) } label: {
+            Button { engine.previous() } label: {
                 Image(systemName: "backward.end.fill").frame(width: 44, height: 44)
             }
             .accessibilityLabel("Previous")
@@ -120,13 +118,13 @@ struct NowPlayingView: View {
             }
             .accessibilityLabel(engine.wantsToPlay ? "Pause" : "Play")
 
-            // Needs the queue (Library milestone).
-            Button {} label: {
+            // Greyed out on the last song of the list: there's no repeat (yet).
+            Button { engine.next() } label: {
                 Image(systemName: "forward.end.fill").frame(width: 44, height: 44)
             }
-            .disabled(true)
+            .disabled(!engine.hasNext)
             // Our explicit white color overrides SwiftUI's automatic dimming, so dim by hand.
-            .opacity(0.3)
+            .opacity(engine.hasNext ? 1 : 0.3)
             .accessibilityLabel("Next")
         }
         .font(.system(size: 28))

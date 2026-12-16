@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The first screen: every song in the catalog. Tapping one plays it and opens Now Playing.
-/// The mini-player, next/previous and the artwork cache come in the next steps.
+/// The mini-player and the artwork cache come in the next steps.
 struct LibraryView: View {
     @Environment(TrackCatalog.self) private var catalog
     @Environment(PlayerEngine.self) private var engine
@@ -32,33 +32,45 @@ struct LibraryView: View {
     }
 
     private var songList: some View {
-        List {
-            ForEach(catalog.tracks) { track in
-                TrackRow(
-                    track: track,
-                    playback: playback(of: track),
-                    open: { open(track) },
-                    togglePlayback: { togglePlayback(track) }
-                )
-                // Narrower insets than the default, because each row now has its own inner
-                // padding: that keeps the playing song's outline clear of its cover and text.
-                .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 12))
-                .listRowBackground(Theme.background)
-                .listRowSeparator(.hidden)
+        ScrollViewReader { proxy in
+            List {
+                ForEach(catalog.tracks) { track in
+                    TrackRow(
+                        track: track,
+                        playback: playback(of: track),
+                        open: { open(track) },
+                        togglePlayback: { togglePlayback(track) }
+                    )
+                    // Narrower insets than the default, because each row now has its own inner
+                    // padding: that keeps the playing song's outline clear of its cover and text.
+                    .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 12))
+                    .listRowBackground(Theme.background)
+                    .listRowSeparator(.hidden)
+                }
+                footer
+                    .listRowBackground(Theme.background)
+                    .listRowSeparator(.hidden)
             }
-            footer
-                .listRowBackground(Theme.background)
-                .listRowSeparator(.hidden)
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            // Pull down to check for new songs now, instead of at the next launch.
+            .refreshable { await catalog.refresh() }
+            // Next, previous and auto-advance change the song while Now Playing hides the list.
+            // As Now Playing closes, bring the playing song to the middle, so the list comes back
+            // to where the music is, not to where it started. Only then, never while the list is
+            // on screen: scrolling on its own would move the list under a browsing finger.
+            .onChange(of: nowPlaying) { opened, current in
+                guard current == nil, let opened, let playing = engine.currentTrack,
+                      playing.id != opened.id else { return }
+                proxy.scrollTo(playing.id, anchor: .center)
+            }
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        // Pull down to check for new songs now, instead of at the next launch.
-        .refreshable { await catalog.refresh() }
     }
 
     private func open(_ track: Track) {
-        // For the song already loaded, play() resumes instead of starting over.
-        engine.play(track)
+        // The list as shown becomes the queue for next and previous. For the song
+        // already loaded, play resumes instead of starting over.
+        engine.play(track, in: catalog.tracks)
         nowPlaying = track
     }
 
