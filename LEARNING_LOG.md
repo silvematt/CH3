@@ -65,3 +65,8 @@
 
 - `UIApplication.shared.isIdleTimerDisabled = true` keeps the screen on while the app is open. Apple: "Most apps should let the system turn off the screen when the idle timer elapses. This includes audio apps." So only debug builds use it, to watch test runs; music with the screen off is background playback's job.
 - Xcode warned that `setActive(true)` "can lead to UI unresponsiveness if called on the main thread". Apple's header: activation "is a synchronous (blocking) operation". iOS 27 adds `activate(options:)`, which doesn't block; older iOS runs the old call on a background thread. `play()` now waits for the session, and a pause cancels a play still waiting.
+
+## 2026-12-16 · Adaptive buffer, version 1
+
+- `BufferPolicy` is a plain function: seconds listened and stalls in, buffer target out. 20 s ahead for the first 30 s of listening, then the whole song; after a stall, the whole song at once. The engine counts real listening time (a seek doesn't count, because the skip data in E1 is about listening) and sets `preferredForwardBufferDuration` on the item before it starts loading, and again whenever the answer changes.
+- On the iPhone over Wi-Fi the player now keeps about 20 s ahead at the start, instead of downloading the whole song in the first seconds, and switches to the whole song at 0:30. Checked by eye, not measured yet: Experiment 3 measures data used and stalls.

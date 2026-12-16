@@ -42,6 +42,14 @@ final class PlayerEngine {
     }
     var bufferedAhead: Double { max(0, bufferedUntil - elapsed) }
 
+    // Adaptive buffer: what BufferPolicy asks for right now, and its inputs for this song.
+    private(set) var bufferTarget = BufferPolicy.target(secondsListened: 0, stalls: 0)
+    private(set) var stallsThisSong = 0
+    /// Time actually played, not the position: a seek to 2:00 isn't 2 minutes of listening,
+    /// and the skip data (E1) is about how long people listened.
+    @ObservationIgnored private var secondsListened: Double = 0
+    @ObservationIgnored private var lastTickPosition: Double?
+
     // MARK: Player and observations
 
     // One player for the whole app, so two songs can never play at the same time.
@@ -56,7 +64,7 @@ final class PlayerEngine {
     // the old position in that window, which would make the scrubber jump back.
     @ObservationIgnored private var isSeeking = false
     // Bookkeeping that no view reads; ignored so changing it never triggers a redraw.
-    @ObservationIgnored private var accessLogObserver: (any NSObjectProtocol)?
+    @ObservationIgnored private var itemNotificationObservers: [any NSObjectProtocol] = []
     @ObservationIgnored private var lastAccessLogRead = ContinuousClock.now
     @ObservationIgnored private var playTask: Task<Void, Never>?
 
@@ -69,7 +77,12 @@ final class PlayerEngine {
         // otherwise play resumes where it paused.
         if track.id != currentTrack?.id || player.currentItem?.status == .failed {
             currentTrack = track
-            player.replaceCurrentItem(with: AVPlayerItem(url: track.streamURL))
+            let item = AVPlayerItem(url: track.streamURL)
+            // Before the item starts loading: left at 0, the player would decide, and on
+            // Wi-Fi it downloads the whole song in the first seconds.
+            item.preferredForwardBufferDuration = BufferPolicy.target(secondsListened: 0, stalls: 0)
+                .seconds(songDuration: track.durationSeconds)
+            player.replaceCurrentItem(with: item)
         } else if duration > 0, elapsed >= duration - 0.5 {
             // At the end, play() alone would do nothing; start the song again.
             seek(to: 0)
@@ -139,7 +152,9 @@ final class PlayerEngine {
             // We asked for the main queue, so we're already on the main actor.
             MainActor.assumeIsolated {
                 guard let self, !self.isSeeking else { return }
-                self.elapsed = time.seconds.isFinite ? time.seconds : 0
+                let position = time.seconds.isFinite ? time.seconds : 0
+                self.elapsed = position
+                self.countListening(at: position)
                 // The current access log event keeps growing without any notification,
                 // so re-read it about once a second while playing.
                 if ContinuousClock.now - self.lastAccessLogRead > .seconds(1) {
@@ -156,20 +171,34 @@ final class PlayerEngine {
         errorMessage = nil
         indicatedBitrate = nil
         bytesDownloaded = 0
-        if let accessLogObserver {
-            NotificationCenter.default.removeObserver(accessLogObserver)
-            self.accessLogObserver = nil
-        }
+        // Every song starts again with the small early buffer.
+        secondsListened = 0
+        lastTickPosition = nil
+        stallsThisSong = 0
+        bufferTarget = BufferPolicy.target(secondsListened: 0, stalls: 0)
+        itemNotificationObservers.forEach(NotificationCenter.default.removeObserver)
+        itemNotificationObservers = []
         guard let item = player.currentItem else { return }
 
-        // A new log event means a new quality level (or a seek): update the badge right away.
-        accessLogObserver = NotificationCenter.default.addObserver(
-            forName: AVPlayerItem.newAccessLogEntryNotification,
-            object: item,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshAccessLog() }
-        }
+        itemNotificationObservers = [
+            // A new log event means a new quality level (or a seek): update the badge right away.
+            NotificationCenter.default.addObserver(
+                forName: AVPlayerItem.newAccessLogEntryNotification, object: item, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshAccessLog() }
+            },
+            // The buffer ran out mid-song: the network can't keep up, so the policy
+            // switches to the rest of the song right away.
+            NotificationCenter.default.addObserver(
+                forName: AVPlayerItem.playbackStalledNotification, object: item, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.stallsThisSong += 1
+                    self.updateBufferTarget()
+                }
+            },
+        ]
 
         itemObservations = [
             item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
@@ -197,6 +226,25 @@ final class PlayerEngine {
                 Task { @MainActor in self.loadedRanges = ranges }
             },
         ]
+    }
+
+    /// Adds the time played since the last tick. Ticks come every 0.25 s while playing;
+    /// a bigger jump forward is a seek, and a jump back is a seek or a restart: not listening.
+    private func countListening(at position: Double) {
+        if isPlaying, let last = lastTickPosition {
+            let step = position - last
+            if step > 0, step < 1 { secondsListened += step }
+        }
+        lastTickPosition = position
+        updateBufferTarget()
+    }
+
+    /// Asks the policy again; only a changed answer goes to the player.
+    private func updateBufferTarget() {
+        let target = BufferPolicy.target(secondsListened: secondsListened, stalls: stallsThisSong)
+        guard target != bufferTarget else { return }
+        bufferTarget = target
+        player.currentItem?.preferredForwardBufferDuration = target.seconds(songDuration: duration)
     }
 
     private func refreshAccessLog() {

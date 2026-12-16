@@ -479,7 +479,7 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 
 - [x] `PlayerEngine` with observations; Now Playing with the buffered scrubber, play/pause, seek
 - [ ] Quality badge with the live bitrate (access log)
-- [ ] Adaptive buffer, first version: `BufferPolicy` with the listening-time rule; buffer target on the status line
+- [x] Adaptive buffer, first version: `BufferPolicy` with the listening-time rule and the stall rule; buffer target on the status line
 - [ ] Background playback (Background Modes › Audio)
 
 **3. Library and queue**

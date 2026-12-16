@@ -120,22 +120,36 @@ struct NowPlayingView: View {
     }
 
     private var statusLine: some View {
-        Group {
-            if let error = engine.errorMessage {
-                Text("\(error) · tap play to retry")
-                    .foregroundStyle(.red)
-            } else if engine.isBuffering {
-                Text(engine.waitingReason ?? "Loading…")
-                    .foregroundStyle(Theme.secondaryText)
-            } else if engine.currentTrack != nil {
-                // Orange: this is the learning goal, made visible. Data used stays here
-                // until the Lab exists, so the adaptive buffer's effect can be seen.
-                Text("Buffered \(Int(engine.bufferedAhead)) s ahead · \(engine.bytesDownloaded.formatted(.byteCount(style: .file))) downloaded")
+        VStack(spacing: 4) {
+            Group {
+                if let error = engine.errorMessage {
+                    Text("\(error) · tap play to retry")
+                        .foregroundStyle(.red)
+                } else if engine.isBuffering {
+                    Text(engine.waitingReason ?? "Loading…")
+                        .foregroundStyle(Theme.secondaryText)
+                } else if engine.currentTrack != nil {
+                    Text("Buffered \(Int(engine.bufferedAhead)) s ahead")
+                        .foregroundStyle(Theme.accent)
+                }
+            }
+            if engine.currentTrack != nil {
+                // Orange: the adaptive buffer at work, the learning goal made visible. It stays
+                // on screen during a stall too. Data used stays here until the Lab exists.
+                Text("Target \(bufferTargetLabel) · \(engine.bytesDownloaded.formatted(.byteCount(style: .file))) downloaded")
                     .foregroundStyle(Theme.accent)
             }
         }
         .font(.footnote.monospacedDigit())
-        .frame(minHeight: 20)
+        .frame(minHeight: 40)
+    }
+
+    private var bufferTargetLabel: String {
+        switch engine.bufferTarget {
+        case .ahead(let seconds): "\(Int(seconds)) s ahead"
+        case .restOfSong(.listened): "whole song"
+        case .restOfSong(.stalled): "whole song (after a stall)"
+        }
     }
 }
 
