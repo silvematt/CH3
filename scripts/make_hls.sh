@@ -8,8 +8,8 @@ mkdir -p "$out"/{low,mid,high}
 
 # -vn: MP3s often carry album art, which the player would treat as a video track.
 # Three -map lines feed the same audio into three encoders, one per quality level.
-# The variant order matters: AVPlayer starts with the first one listed in master.m3u8,
-# so listing 64 kbps first makes the very first download the smallest one.
+# 64 kbps is listed first: Apple's authoring spec calls the first variant the default.
+# It's a hint, not a rule: on the 3G profile (Dec 16), AVPlayer's first attempt was 256 kbps.
 ffmpeg -hide_banner -loglevel error -y -i "$in" -vn \
   -map 0:a -map 0:a -map 0:a \
   -c:a aac -ar 44100 -ac 2 \

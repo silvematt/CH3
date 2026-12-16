@@ -135,7 +135,7 @@ ffmpeg -y -i "$in" -vn \
 - After running it, open `master.m3u8` and check that it lists 3 variants, each with `BANDWIDTH` and `CODECS`. If my ffmpeg version behaves differently, fix the script before encoding everything.
 - For the segment-length experiment, also encode one track with `-hls_time 2` and one with `-hls_time 10`.
 - Each track needs 600 × 600 JPEG artwork. Royalty-free tracks often have none, so the library script generates a simple cover (a color plus the title) when there isn't one.
-- **Scale with `scripts/build_library.sh`:** it runs `make_hls.sh` on every file in `audio-source/`, writes the artwork, and writes `tracks.json` itself (title and artist from the file's tags, duration from `ffprobe`). Adding tracks means dropping files in the folder and running it again, so the number of tracks doesn't cost me time.
+- **Scale with `scripts/build_library.swift`** (run `swift scripts/build_library.swift`): it runs `make_hls.sh` on every file in `audio-source/`, generates the artwork (a colour gradient with the title and artist in SF Pro, never green) and writes `tracks.json`. Song details live in `tracks.csv` in the project root, which is versioned: the script adds a row for each new file, guessed from its tags or its name, and never overwrites rows I edit. A song is published only once its row has a title, an artist and a license. Adding tracks means dropping files in the folder and running it again; songs already encoded are skipped. It reports the site size against the 1 GB limit and never pushes.
 
 3. **Publish to a separate public GitHub repo with Pages enabled: `academy-music-cdn`** (GitHub account `silvematt`; local copy at `~/Desktop/Academy/academy-music-cdn/`). It must be public, because Pages on a free account only serves public repos. Add an empty `.nojekyll` file so Pages skips Jekyll processing; with thousands of segment files this keeps each deploy under Pages' 10-minute limit.
 
@@ -218,7 +218,8 @@ MyCH3App/MyCH3App/
   Views/Lab/BitrateChart.swift
   Views/About/AboutView.swift       // music credits
 scripts/make_hls.sh
-scripts/build_library.sh
+scripts/build_library.swift
+tracks.csv
 LEARNING_LOG.md
 ```
 
@@ -482,7 +483,7 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 
 **3. Library**
 
-- [ ] Write `build_library.sh`; run it on the tracks I've collected so far (aim for 50 to 70); host them and `tracks.json`
+- [ ] Write `build_library.swift`; run it on the tracks I've collected so far (aim for 50 to 70); host them and `tracks.json`
 - [ ] Library view with artwork caching, the mini-player, next and previous
 - [ ] Tap-to-sound timer, from the tap to the first sound, shown on screen: the number prefetching has to improve
 - [ ] Upload build 2 to External TestFlight, the first build that's a real app (build number 2, `ITSAppUsesNonExemptEncryption` = NO)
