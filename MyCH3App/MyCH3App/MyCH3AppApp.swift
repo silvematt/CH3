@@ -13,6 +13,7 @@ struct MyCH3AppApp: App {
     // Created once here and shared through the environment, so every screen
     // (Library, mini-player, Now Playing, Lab) talks to the same player.
     @State private var engine = PlayerEngine()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
@@ -20,13 +21,16 @@ struct MyCH3AppApp: App {
             // the full-screen view that opens from the mini-player.
             NowPlayingView(track: .september)
                 .environment(engine)
-                #if DEBUG
-                // Testing only: the screen stays on, so a run can be watched without touching
-                // the phone. Not for listeners: Apple says "Most apps should let the system turn
-                // off the screen when the idle timer elapses. This includes audio apps."
-                // iOS applies it only while the app is on screen.
-                .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-                #endif
+                // While the app is on screen, the screen stays on, so the buffer and the numbers
+                // can be watched without touching the phone. Once it leaves the screen, the phone
+                // sleeps normally and the music goes on in the background.
+                // Chosen on purpose (Dec 16) against Apple's default advice: "Most apps should let
+                // the system turn off the screen when the idle timer elapses. This includes audio apps."
+                // Switched off explicitly, because Apple doesn't document what happens to the
+                // setting when an app leaves the screen.
+                .onChange(of: scenePhase, initial: true) { _, phase in
+                    UIApplication.shared.isIdleTimerDisabled = (phase == .active)
+                }
         }
     }
 }

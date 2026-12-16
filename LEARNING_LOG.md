@@ -75,3 +75,8 @@
 
 - iOS suspends an app soon after it leaves the screen, and a suspended app can't play. `UIBackgroundModes` = `audio` in the Info.plist tells iOS the app plays audio the user hears, so it keeps running while it plays; the `.playback` session category is the other half. Xcode's + Capability › Background Modes › Audio writes the key into a small `Info.plist` and excludes that file from the app's resources (the project's synchronized folder would otherwise copy it in as well).
 - On the iPhone: music keeps playing with the screen locked and from the Home Screen. The Lock Screen doesn't show the song yet; that needs `MPNowPlayingInfoCenter`.
+
+## 2026-12-16 · Screen awake in every build, only while the app is on screen
+
+- Decision change: the screen now stays on in release builds too, but only while the app is on screen. SwiftUI's `scenePhase` says when the app is `.active`; the idle timer is disabled then and re-enabled for any other phase, so in the background the phone sleeps and the music goes on. A conscious trade-off against Apple's advice for audio apps (battery), so a demo or test can be watched hands-free.
+- Switched off explicitly because Apple's page doesn't say what happens to `isIdleTimerDisabled` when an app leaves the screen. My earlier comment claimed iOS handles it; that was unverified, so it's gone.
