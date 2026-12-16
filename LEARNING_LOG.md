@@ -117,10 +117,10 @@
 ## 2026-12-16 · Swipe down to close Now Playing
 
 - A `DragGesture` on the whole screen moves Now Playing with the finger; `.presentationBackground(.clear)` lets the Library show through above it (checked in the simulator with the screen held 300 pt down). The scrubber keeps its own drag, because a gesture on a child view wins over one on its parent.
-- It closes past 250 pt of drag or a flick that would carry 600 pt; otherwise it springs back. I tuned both on the iPhone from 150 and 400, which closed too easily. VoiceOver's escape gesture closes it too.
+- It closes past 250 pt of drag or a flick that would carry 400 pt; otherwise it springs back. Tuned on the iPhone: 150 pt of drag closed too easily, so 250; the flick went up to 600, then back to 400 after trying it. VoiceOver's escape gesture closes it too.
 
 ## 2026-12-16 · Mini-player
 
 - The mini-player sits in the Library's bottom `safeAreaInset`, not on top of the list, so the list stops above it and the last songs stay reachable. Its strip needs a solid background, or rows show through around the bar and under the home indicator (seen in the simulator).
 - Its 2 pt line uses the scrubber's colours: white played, grey downloaded ahead, dark not loaded. In the simulator, with ITS A TRAP loaded but paused, the grey part reached about a third of the song: the 20 s start buffer of a 71 s song.
-- Decided: tapping a song in the Library only plays it, and Now Playing opens from the mini-player, so picking songs never leaves the list.
+- Decided: tapping a new song in the Library only plays it, so picking songs never leaves the list. Now Playing opens from the mini-player, or from a second tap on the loaded song (playing or paused; that tap leaves playback alone).

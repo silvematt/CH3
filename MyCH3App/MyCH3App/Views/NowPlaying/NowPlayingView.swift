@@ -52,7 +52,7 @@ struct NowPlayingView: View {
                 dragOffset = max(0, value.translation.height)
             }
             .onEnded { value in
-                if value.translation.height > 250 || value.predictedEndTranslation.height > 600 {
+                if value.translation.height > 250 || value.predictedEndTranslation.height > 400 {
                     dismiss()
                 } else {
                     withAnimation(.spring(duration: 0.3)) { dragOffset = 0 }

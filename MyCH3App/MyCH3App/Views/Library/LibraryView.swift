@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The first screen: every song in the catalog. Tapping one plays it; the mini-player at the
-/// bottom opens Now Playing.
+/// The first screen: every song in the catalog. Tapping a song plays it; tapping the loaded song
+/// again, or the mini-player at the bottom, opens Now Playing.
 /// The artwork cache comes in the next step.
 struct LibraryView: View {
     @Environment(TrackCatalog.self) private var catalog
@@ -51,7 +51,7 @@ struct LibraryView: View {
                     TrackRow(
                         track: track,
                         playback: playback(of: track),
-                        play: { play(track) },
+                        select: { select(track) },
                         togglePlayback: { togglePlayback(track) }
                     )
                     // Narrower insets than the default, because each row now has its own inner
@@ -80,11 +80,16 @@ struct LibraryView: View {
         }
     }
 
-    private func play(_ track: Track) {
-        // Tapping a song only plays it, so picking songs stays in the list; Now Playing opens
-        // from the mini-player (decided Dec 16). The list as shown becomes the queue for next
-        // and previous. For the song already loaded, play resumes instead of starting over.
-        engine.play(track, in: catalog.tracks)
+    private func select(_ track: Track) {
+        // A new song only plays, so picking songs stays in the list. A second tap on the loaded
+        // song opens Now Playing, playing or paused, and leaves playback alone: its row has its
+        // own play/pause button (decided Dec 16).
+        if engine.currentTrack?.id == track.id {
+            nowPlaying = track
+        } else {
+            // The list as shown becomes the queue for next and previous.
+            engine.play(track, in: catalog.tracks)
+        }
     }
 
     /// Only the loaded song has a playback state; every other row has none.
@@ -157,14 +162,14 @@ private struct TrackRow: View {
     let track: Track
     /// nil for every song except the loaded one.
     let playback: Playback?
-    let play: () -> Void
+    let select: () -> Void
     let togglePlayback: () -> Void
 
     private var isCurrent: Bool { playback != nil }
 
     var body: some View {
         HStack(spacing: 4) {
-            Button(action: play) {
+            Button(action: select) {
                 HStack(spacing: 12) {
                     cover
                     VStack(alignment: .leading, spacing: 2) {
