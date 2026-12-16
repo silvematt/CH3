@@ -108,9 +108,9 @@ Use a dark, music-app look with your own branding, and keep orange for the parts
 
 The app streams a library of 50 to 70 royalty-free tracks that I host as static HLS files on GitHub Pages. There's no server code: HLS is just a playlist file plus small audio segments, and the player does the clever work. A library this size is what makes smart prefetching worth doing: only some rows are on screen, so the app has to guess what I'll tap.
 
-**Size budget:** a published GitHub Pages site can be at most 1 GB (soft bandwidth limit: 100 GB a month). Measured on the first track: all 3 qualities together take about 3.1 MB per minute of music, so 1 GB holds about 300 minutes, which is about 85 tracks of 3.5 minutes. 50 to 70 tracks fit with room left for the experiment encodes.
+**Size budget:** a published GitHub Pages site can be at most 1 GB (soft bandwidth limit: 100 GB a month). Measured on the first track: all 3 qualities together take about 3.1 MB per minute of music, so 1 GB holds about 300 minutes, which is about 85 tracks of 3.5 minutes. 50 to 70 tracks fit with room left for the experiment encodes. Measured on the whole library (Dec 16): 61 songs, 147 minutes, 539 MB, about 3.7 MB per minute with playlists and covers, so 54% of the limit.
 
-1. **Choose tracks I'm allowed to use:** CC0, CC BY (with credit), or a royalty-free license. Take them from one source with one license where possible (for example one CC BY artist), so one license check and one credit format cover the whole library. Store each license and credit in `tracks.json`, and show the credits on an About screen. I'm choosing the tracks myself; I put the original files in `audio-source/` in this project, which git ignores.
+1. **Choose tracks I'm allowed to use:** CC0, CC BY (with credit), or a royalty-free license. Take them from one source with one license where possible (for example one CC BY artist), so one license check and one credit format cover the whole library. Store each license and credit in `tracks.json`, and show the credits on an About screen. I'm choosing the tracks myself; I put the original files in `audio-source/` in this project, which git ignores. **The library (Dec 16):** 60 songs from nine HoliznaCC0 albums on Free Music Archive, each album page saying "The songs in this album are licensed under: CC0 1.0 Universal" (all nine checked Dec 16; no collaborations), plus September (OceanKing, Pixabay Content License). **Covers:** the albums' own artwork, embedded in the files (decided Dec 16). The album pages license the songs; the covers aren't mentioned explicitly, but the artist ships them inside the CC0 downloads and each album's description says "completely Public Domain, so use it how you want!". Credit the artist on the About screen anyway.
 2. **Encode each track into 3 quality levels** with `scripts/make_hls.sh`:
 
 ```bash
@@ -135,7 +135,7 @@ ffmpeg -y -i "$in" -vn \
 - After running it, open `master.m3u8` and check that it lists 3 variants, each with `BANDWIDTH` and `CODECS`. If my ffmpeg version behaves differently, fix the script before encoding everything.
 - For the segment-length experiment, also encode one track with `-hls_time 2` and one with `-hls_time 10`.
 - Each track needs 600 × 600 JPEG artwork. Royalty-free tracks often have none, so the library script generates a simple cover (a color plus the title) when there isn't one.
-- **Scale with `scripts/build_library.swift`** (run `swift scripts/build_library.swift`): it runs `make_hls.sh` on every file in `audio-source/`, generates the artwork (a colour gradient with the title and artist in SF Pro, never green) and writes `tracks.json`. Song details live in `tracks.csv` in the project root, which is versioned: the script adds a row for each new file, guessed from its tags or its name, and never overwrites rows I edit. A song is published only once its row has a title, an artist and a license. Adding tracks means dropping files in the folder and running it again; songs already encoded are skipped. It reports the site size against the 1 GB limit and never pushes.
+- **Scale with `scripts/build_library.swift`** (run `swift scripts/build_library.swift`): it runs `make_hls.sh` on every file in `audio-source/`, takes each album's own cover from its files (one file per album, shared by its songs, so the app downloads it once), generates one only for a song without artwork (a colour gradient with the title and artist in SF Pro, never green), removes covers no song uses any more, and writes `tracks.json`. Song details live in `tracks.csv` in the project root, which is versioned: the script adds a row for each new file, guessed from its tags or its name, and never overwrites rows I edit. A song is published only once its row has a title, an artist and a license. Adding tracks means dropping files in the folder and running it again; songs already encoded are skipped. It reports the site size against the 1 GB limit and never pushes.
 
 3. **Publish to a separate public GitHub repo with Pages enabled: `academy-music-cdn`** (GitHub account `silvematt`; local copy at `~/Desktop/Academy/academy-music-cdn/`). It must be public, because Pages on a free account only serves public repos. Add an empty `.nojekyll` file so Pages skips Jekyll processing; with thousands of segment files this keeps each deploy under Pages' 10-minute limit.
 
@@ -264,7 +264,7 @@ LEARNING_LOG.md
 **Tuning controls**
 
 - `item.preferredForwardBufferDuration`: how many seconds to buffer ahead. Apple calls it the "preferred" duration: `0` lets the player choose (on Wi-Fi that downloaded the whole song), a low value makes stalls more likely, a high value uses more system resources (Evidence E6). Whether a change in the middle of a song takes effect right away is still to be measured. `BufferPolicy` sets it (see "Adaptive buffer").
-- `item.preferredPeakBitRate`: caps quality. Not used since Dec 16 (no quality picker); kept here because it's how a cap would work. Set each cap just above the matching variant's `BANDWIDTH` value in `master.m3u8`. ffmpeg 9.1 (installed Dec 15) measures each track's real peak instead of a fixed value: the first track came out at 72,805, 140,797 and 277,843, so Low = 80,000 and Normal = 160,000 still sit just above. After encoding the library, check that no track's low or mid peak goes over its cap. Auto and High mean no cap (`0`).
+- `item.preferredPeakBitRate`: caps quality. Not used since Dec 16 (no quality picker); kept here because it's how a cap would work. Set each cap just above the matching variant's `BANDWIDTH` value in `master.m3u8`. ffmpeg 9.1 (installed Dec 15) measures each track's real peak instead of a fixed value: the first track came out at 72,805, 140,797 and 277,843, so Low = 80,000 and Normal = 160,000 still sit just above. Checked after encoding the library (Dec 16): peaks reach 84,217 (low), 153,913 (mid) and 299,115 (high), on Moon Stone 3, so a low cap of 80,000 would now need raising to about 90,000 if caps ever come back. Auto and High mean no cap (`0`).
 - `item.preferredPeakBitRateForExpensiveNetworks`: applies only on mobile data or a hotspot. Not used since Dec 16 (no Data Saver).
 
 **Seeking and errors**
@@ -500,7 +500,9 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 
 **3. Library**
 
-- [ ] Write `build_library.swift`; run it on the tracks I've collected so far (aim for 50 to 70); host them and `tracks.json`
+- [x] Write `build_library.swift` and the `tracks.csv` song sheet (Dec 16)
+- [x] Run it on the tracks I've collected (aim for 50 to 70, HoliznaCC0 albums marked CC0 1.0, no collaborations); check each license; host them and `tracks.json` (Dec 16: 61 songs, 539 MB)
+- [ ] `TrackCatalog`: start loading `tracks.json` when the app starts, so the intro covers it; the intro never waits for it. Keep the last list on the phone and show it at once, then check for new songs in the background (decided Dec 16). Measure whether the list was ready before the intro ended
 - [ ] Library view with artwork caching, the mini-player, next and previous
 - [ ] Tap-to-sound timer, from the tap to the first sound, shown on screen: the number prefetching has to improve
 - [ ] Upload build 2 to External TestFlight, the first build that's a real app (build number 2, `ITSAppUsesNonExemptEncryption` = NO)
@@ -574,6 +576,6 @@ Settled on Dec 15:
 - [x] App name and bundle ID: keep the Xcode project `MyCH3App` and bundle ID `com.MATTIASILVESTRO.MYCH3App`; no rename
 - [x] Team: keep the project's current team (`RY8D6J85ZL`); don't change signing
 - [x] GitHub: code in the private repo `silvematt/CH3`; audio in the public repo `silvematt/academy-music-cdn`
-- [ ] Tracks: I'm choosing them myself, 50 to 70 royalty-free tracks; the first one (September, OceanKing) is published
+- [x] Tracks: 61 songs, 60 from nine HoliznaCC0 albums (CC0 1.0) plus September (Dec 16)
 - [x] Minimum iOS: iOS 17 (my iPhone 17 runs iOS 27.0.1)
 - [x] Search: not now; the tabs are Library and Lab

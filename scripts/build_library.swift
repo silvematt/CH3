@@ -2,7 +2,8 @@
 //
 // Turns the audio files in audio-source/ into the published library in ../academy-music-cdn/:
 //   hls/<id>/...       three quality levels per song, made by make_hls.sh
-//   artwork/<id>.jpg   a generated 600 x 600 cover
+//   artwork/*.jpg      600 x 600 covers: one per album, taken from the songs' own files, or a
+//                      generated one (named after the song) for a song that has none
 //   tracks.json        the catalog the app downloads
 //
 // Song details live in tracks.csv (in CH3, versioned, unlike audio-source/). The script creates it
@@ -217,8 +218,8 @@ func drawText(_ text: String, size: CGFloat, bold: Bool, alpha: CGFloat, in rect
     CTFrameDraw(frame, context)
 }
 
-/// A colour gradient with the title at the top and the artist at the bottom.
-/// Generated, because royalty-free songs rarely come with artwork we're allowed to use.
+/// A colour gradient with the title at the top and the artist at the bottom,
+/// for songs whose files carry no cover of their own.
 func makeCover(title: String, artist: String, seed: String, to url: URL) throws {
     let side = 600
     guard let space = CGColorSpace(name: CGColorSpace.sRGB),
@@ -245,6 +246,17 @@ func makeCover(title: String, artist: String, seed: String, to url: URL) throws 
     else { throw ScriptError("could not create \(url.lastPathComponent)") }
     CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
     guard CGImageDestinationFinalize(destination) else { throw ScriptError("could not write \(url.lastPathComponent)") }
+}
+
+/// The cover embedded in an audio file, as a 600 x 600 JPEG. False when the file has none.
+func extractCover(from file: URL, to url: URL) throws -> Bool {
+    let pictures = try run("ffprobe", ["-v", "error", "-select_streams", "v", "-show_entries", "stream=index",
+                                       "-of", "csv=p=0", file.path])
+    guard !pictures.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+    _ = try run("ffmpeg", ["-v", "error", "-y", "-i", file.path, "-an", "-frames:v", "1",
+                           "-vf", "scale=600:600:force_original_aspect_ratio=increase,crop=600:600",
+                           "-q:v", "3", url.path])
+    return true
 }
 
 // MARK: - The catalog (same fields as the app's Track)
@@ -309,9 +321,12 @@ func main() throws {
     try writeSheet(rows)
 
     // 3. Encode, cover and catalog every ready row.
-    try fm.createDirectory(at: cdnDir.appending(path: "artwork"), withIntermediateDirectories: true)
+    let artworkDir = cdnDir.appending(path: "artwork")
+    try fm.createDirectory(at: artworkDir, withIntermediateDirectories: true)
     var catalog: [CatalogTrack] = [], waiting: [Row] = [], missing: [Row] = []
     var encoded = 0
+    // One cover file per album: its songs share it, so the app downloads it once, not once per song.
+    var albumCovers: [String: String] = [:]   // album key -> cover file name
     for row in rows where !row.excluded {
         let source = sourceDir.appending(path: row.file)
         guard fm.fileExists(atPath: source.path) else { missing.append(row); continue }
@@ -323,14 +338,23 @@ func main() throws {
             try run("bash", [scriptsDir.appending(path: "make_hls.sh").path, source.path, out.path])
             encoded += 1
         }
-        // Covers are cheap, so they're redrawn every run: an edited title shows up at once.
-        try makeCover(title: row.title, artist: row.artist, seed: row.id,
-                      to: cdnDir.appending(path: "artwork/\(row.id).jpg"))
+        // Covers are cheap, so they're made fresh every run: an edited title shows up at once.
+        let albumKey = row.album.isEmpty ? nil : slug("\(row.artist) \(row.album)")
+        let cover: String
+        if let albumKey, let shared = albumCovers[albumKey] {
+            cover = shared
+        } else if let albumKey, try extractCover(from: source, to: artworkDir.appending(path: "\(albumKey).jpg")) {
+            cover = "\(albumKey).jpg"
+            albumCovers[albumKey] = cover
+        } else {
+            cover = "\(row.id).jpg"
+            try makeCover(title: row.title, artist: row.artist, seed: row.id, to: artworkDir.appending(path: cover))
+        }
         let duration = try probe(source).duration
         catalog.append(CatalogTrack(
             id: row.id, title: row.title, artist: row.artist,
             durationSeconds: (duration * 10).rounded() / 10,
-            artworkURL: "\(baseURL)/artwork/\(row.id).jpg",
+            artworkURL: "\(baseURL)/artwork/\(cover)",
             streamURL: "\(baseURL)/hls/\(row.id)/master.m3u8",
             license: row.license, credit: row.credit))
     }
@@ -338,6 +362,15 @@ func main() throws {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     try encoder.encode(catalog).write(to: cdnDir.appending(path: "tracks.json"))
+
+    // Every cover in use was just written, so any other file in artwork/ is left over (a renamed
+    // song, a song that now uses its album's cover): remove it, so it never gets published.
+    let usedCovers = Set(catalog.map { ($0.artworkURL as NSString).lastPathComponent })
+    var removedCovers = 0
+    for name in (try? fm.contentsOfDirectory(atPath: artworkDir.path)) ?? [] where !usedCovers.contains(name) && name.hasSuffix(".jpg") {
+        try fm.removeItem(at: artworkDir.appending(path: name))
+        removedCovers += 1
+    }
 
     // 4. Report.
     let published = Set(catalog.map(\.id))
@@ -349,6 +382,7 @@ func main() throws {
 
     Files in audio-source/: \(files.count) (\(added) new rows in tracks.csv)
     Published in tracks.json: \(catalog.count) (\(encoded) encoded this run)
+    Covers: \(usedCovers.count) files, \(albumCovers.count) of them taken from the albums' own artwork\(removedCovers > 0 ? " (\(removedCovers) left-over removed)" : "")
     Site size: \(ByteCountFormatter.string(fromByteCount: size, countStyle: .decimal)) of the 1 GB GitHub Pages limit
     """)
     if !waiting.isEmpty {
