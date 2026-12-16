@@ -56,7 +56,7 @@ The app has three screens, matching the Challenge Response collage. The collage 
 | --- | --- | --- |
 | Library + mini-player | Track list with artwork, title, artist. A mini-player stays above the tab bar on every screen: artwork, title, play/pause, and a thin line under it showing played and buffered audio. Tapping it opens Now Playing. | Spotify library and player bar, Apple Music mini-player |
 | Now Playing | Large artwork, title, artist, a quality badge with the live bitrate, a scrubber with three layers (played, buffered, not loaded), playback controls, a status line such as "Buffered 24 s ahead · Wi-Fi" | Spotify controls and progress bar, Apple Music quality badge |
-| Playback Lab | Live metrics: time to first sound, stalls, current bitrate, measured bandwidth, buffered seconds, data used. A bitrate-over-time chart, the network type, a quality picker (Auto, Low, Normal, High) and a Data Saver switch | New: my learning goal, plus Spotify's quality and Data Saver settings |
+| Playback Lab | Live metrics: tap-to-sound time, stalls, current bitrate, buffered seconds, buffer target, data used, MB prefetched and prefetch hit rate. A bitrate-over-time chart only if there's time | New: my learning goal |
 
 **Must have by Dec 21**
 
@@ -65,14 +65,13 @@ The app has three screens, matching the Challenge Response collage. The collage 
 - Now Playing with the buffered scrubber, play/pause, seek, next and previous.
 - Library list of 50 to 70 tracks, and the mini-player.
 - Background playback, plus Lock Screen and Control Center controls.
-- Playback Lab showing startup time, stalls, bitrate and buffered seconds.
+- **Smart prefetching** (decided Dec 16: the main focus): warm the start of the tracks I'm likely to tap, so tapping one plays almost instantly (see "Smart prefetching").
+- A small Playback Lab: tap-to-sound time, stalls, bitrate, buffered seconds, buffer target, MB prefetched and hit rate.
 - Runs on my iPhone and ships on External TestFlight.
 
 **Should have**
 
-- Quality picker and Data Saver, which caps bitrate on mobile data.
 - Preloading the next track so skipping is instant.
-- Smart prefetching: warm the start of the tracks I'm likely to tap, so tapping one plays almost instantly (see "Smart prefetching").
 - Artwork caching: load covers just before their rows scroll into view and keep them in memory, so scrolling 50+ tracks stays smooth.
 - Handling phone-call interruptions and headphones being disconnected.
 - VoiceOver labels and Dynamic Type.
@@ -83,6 +82,8 @@ The app has three screens, matching the Challenge Response collage. The collage 
 - Exporting a Lab session as CSV.
 - Shuffle and repeat.
 - Search (decided Dec 15: not now; the tabs are Library and Lab).
+
+**Dropped** (decided Dec 16, to focus on smart prefetching): the quality picker, Data Saver, automatic quality chosen by our own rule, and the experiments on fixed versus adaptive quality, segment length and Data Saver. `AVPlayer` still picks the quality on its own, and the badge shows its choice.
 
 ## Design direction
 
@@ -96,7 +97,7 @@ Use a dark, music-app look with your own branding, and keep orange for the parts
 | Primary text | `#FFFFFF` | Titles, played part of the scrubber |
 | Secondary text | `#B3B3B3` | Artists, labels |
 | Buffered | `#9A9A9A` | Buffered part of the scrubber and mini-player line |
-| Accent | `#FFA24C` | Learning-goal parts only: quality badge, buffer label, Lab chart, Data Saver switch |
+| Accent | `#FFA24C` | Learning-goal parts only: quality badge, buffer label, Lab numbers |
 
 - Use the system font (SF Pro) and SF Symbols for every icon.
 - Borrow these patterns: a bottom mini-player that persists across tabs, a full-screen Now Playing with large artwork and a chevron to dismiss, pill-shaped filter chips, and big round play/pause.
@@ -174,12 +175,12 @@ The app has three layers: SwiftUI screens read state from a few `@Observable` se
 
 ```text
 Screens    : Library (+ mini-player) | Now Playing | Playback Lab
-Services   : TrackCatalog -> PlayerEngine -> PlaybackMetrics | NetworkMonitor (sets bitrate cap)
+Services   : TrackCatalog -> PlayerEngine -> PlaybackMetrics | NetworkMonitor (prefetch rules)
              AudioSessionController (calls, headphones) | NowPlayingController (Lock Screen)
 Frameworks : GitHub Pages (tracks.json + HLS) | AVFoundation | MediaPlayer | Network
 ```
 
-Lines tie each part to the layer above or below it. Arrows show one service handing data to another. `NetworkMonitor` gives `PlayerEngine` its bitrate cap through `QualityPolicy`, and its buffer target through `BufferPolicy`.
+Lines tie each part to the layer above or below it. Arrows show one service handing data to another. `NetworkMonitor` tells `Prefetcher` how much it may prefetch, and `BufferPolicy` gives `PlayerEngine` its buffer target.
 
 | Component | Kind | Responsibility |
 | --- | --- | --- |
@@ -188,7 +189,6 @@ Lines tie each part to the layer above or below it. Arrows show one service hand
 | `PlayerEngine` | `@MainActor @Observable` class | Owns the `AVQueuePlayer`; play, pause, seek, next, previous; publishes current track, isPlaying, elapsed, duration, buffered-until, isBuffering, current bitrate |
 | `PlaybackMetrics` | `@Observable` class | Startup time, stalls, bitrate samples, bytes, measured bandwidth |
 | `NetworkMonitor` | `@Observable` class | `NWPathMonitor`: interface type, `isExpensive`, `isConstrained` |
-| `QualityPolicy` | `struct` | Turns the quality setting, Data Saver and network into a peak bitrate |
 | `BufferPolicy` | `struct` | Turns listening time, network and stalls into a forward-buffer target in seconds (see "Adaptive buffer") |
 | `NowPlayingController` | class | `MPNowPlayingInfoCenter` and `MPRemoteCommandCenter` |
 | `AudioSessionController` | class | `.playback` category, interruptions, route changes |
@@ -205,7 +205,6 @@ MyCH3App/MyCH3App/
   Services/PlayerEngine.swift
   Services/PlaybackMetrics.swift
   Services/NetworkMonitor.swift
-  Services/QualityPolicy.swift
   Services/BufferPolicy.swift
   Services/NowPlayingController.swift
   Services/AudioSessionController.swift
@@ -261,8 +260,8 @@ LEARNING_LOG.md
 **Tuning controls**
 
 - `item.preferredForwardBufferDuration`: how many seconds to buffer ahead. Apple calls it the "preferred" duration: `0` lets the player choose (on Wi-Fi that downloaded the whole song), a low value makes stalls more likely, a high value uses more system resources (Evidence E6). Whether a change in the middle of a song takes effect right away is still to be measured. `BufferPolicy` sets it (see "Adaptive buffer").
-- `item.preferredPeakBitRate`: caps quality for the quality picker. Set each cap just above the matching variant's `BANDWIDTH` value in `master.m3u8`. ffmpeg 9.1 (installed Dec 15) measures each track's real peak instead of a fixed value: the first track came out at 72,805, 140,797 and 277,843, so Low = 80,000 and Normal = 160,000 still sit just above. After encoding the library, check that no track's low or mid peak goes over its cap. Auto and High mean no cap (`0`).
-- `item.preferredPeakBitRateForExpensiveNetworks`: applies only on mobile data or a hotspot. Use it for Data Saver.
+- `item.preferredPeakBitRate`: caps quality. Not used since Dec 16 (no quality picker); kept here because it's how a cap would work. Set each cap just above the matching variant's `BANDWIDTH` value in `master.m3u8`. ffmpeg 9.1 (installed Dec 15) measures each track's real peak instead of a fixed value: the first track came out at 72,805, 140,797 and 277,843, so Low = 80,000 and Normal = 160,000 still sit just above. After encoding the library, check that no track's low or mid peak goes over its cap. Auto and High mean no cap (`0`).
+- `item.preferredPeakBitRateForExpensiveNetworks`: applies only on mobile data or a hotspot. Not used since Dec 16 (no Data Saver).
 
 **Seeking and errors**
 
@@ -297,7 +296,7 @@ It's one of the main reasons I'm building the app. Every rule below rests on a s
 | Listened 30 s or more | The rest of the song | 79% of these plays are finished (E1), so the download is rarely wasted. One big download lets the radio sleep (E4, E5). Once downloaded, no signal loss can stop the song |
 | A stall happened in this song | The rest of the song, right away | The network can't keep up, so protection matters more than waste. This one is reasoning, not data: Experiment 3 tests it |
 | Mobile data | Same rules | Phone listeners skip more than desktop listeners (51% vs 40% of plays, E1), which makes the small start even more worthwhile. Spotify handles mobile data cost with a separate quality setting, not the buffer (E7) |
-| Data Saver or Low Data Mode | Same rules; lower bitrate (`QualityPolicy`) | A smaller buffer adds stalls (E6), and downloading a little at a time costs battery (E4). A lower bitrate saves data on every second |
+| Low Data Mode | Same rules | A smaller buffer adds stalls (E6), and downloading a little at a time costs battery (E4). (Data Saver, which would have lowered the bitrate instead, was dropped Dec 16) |
 
 **Predicted result** (Model, from E1's skip data, 3.5-minute song, fast network):
 
@@ -339,7 +338,7 @@ The goal: when I tap a track I'm likely to tap, it plays almost instantly, and t
 | --- | --- |
 | Wi-Fi | Levels 1 and 2 |
 | Mobile data (`isExpensive`) | Level 1 only |
-| Low Data Mode (`isConstrained`) or Data Saver on | Nothing |
+| Low Data Mode (`isConstrained`) | Nothing |
 
 **Measure it:** tap-to-sound time, MB prefetched, and hit rate (prefetched tracks that were then played, divided by tracks prefetched). Show them in the Lab.
 
@@ -374,27 +373,26 @@ The Lab turns the learning goal into numbers: I change one thing, measure on a s
 
 **Simulating bad networks:** on the iPhone, turn on Developer Mode, then go to Settings › Developer › Network Link Conditioner, pick a profile and turn on **Enable**. The built-in profiles (3G, Edge) weren't designed around our bitrates, so use these custom profiles, added in the same menu. They sit between our levels (64, 128, 256 kbps; peaks about 73, 141 and 278 kbps in `master.m3u8`):
 
-| Profile | Download | Upload | Delay | Loss | What we should see |
+| Profile | Download | Upload | Delay (each direction) | Loss | What we should see |
 | --- | --- | --- | --- | --- | --- |
 | Lab 200k | 200 kbps | 100 kbps | 150 ms | 0% | Too slow for 256: settles at 128 kbps |
 | Lab 100k | 100 kbps | 50 kbps | 200 ms | 0% | Too slow for 128: drops to 64 kbps, buffer grows slowly |
 | Lab 50k | 50 kbps | 30 kbps | 300 ms | 0% | Too slow even for 64: stalls |
+| Lab 300k | 300 kbps | 150 kbps | 100 ms | 0% | Only about 8% above 256's peak: may settle at 256, stay at 128 or switch between them |
+| Lab 400k | 400 kbps | 200 kbps | 100 ms | 0% | About 44% above 256's peak: should settle at 256 |
 
 **Start every run cold.** iOS's media system keeps recently played audio outside the app (seen Dec 15: at 100% Loss the app still played while Safari loaded nothing). If a run plays from that copy, its numbers measure the cache, not the network. So each run uses a song nobody has played in the last 10+ minutes, and before a series I check at 100% Loss that the song doesn't start.
 
 Run each experiment 3 times on the same profile and record the median.
 
-**Experiments, in priority order:**
+**Experiments, in priority order** (decided Dec 16; all on Lab 100k unless stated):
 
-1. One fixed quality level (point the player at `high/index.m3u8`) versus adaptive (`master.m3u8`) on Lab 200k: stalls and startup time.
-2. Segment length 2 s, 6 s and 10 s: startup time.
-3. **Adaptive buffer, one of the key experiments.** Setups: fixed 30 s, system decides (`0`) and adaptive (`BufferPolicy`); optionally fixed 5 s and 15 s. Run two scenarios for each setup:
+1. **Smart prefetching, the key experiment.** Tap-to-sound time with no prefetch, warmed playlists (level 1) and standby player (level 2), plus MB prefetched and hit rate.
+2. **Adaptive buffer.** Setups: fixed 30 s, system decides (`0`) and adaptive (`BufferPolicy`); optionally fixed 5 s and 15 s. Run two scenarios for each setup:
    - Skip after 10 s: data used (MB), which shows the waste.
    - Signal lost for 30 s starting at 0:40 (airplane mode, or Network Link Conditioner's 100% Loss profile): stalls and seconds stalled.
    - Compare the results with the prediction in Evidence, "Model".
-4. Next-track preloading on and off: time from tapping next to hearing sound.
-5. Data Saver on and off on mobile data: MB used per minute.
-6. Smart prefetching on 3G: tap-to-sound time with no prefetch, warmed playlists (level 1) and standby player (level 2), plus MB prefetched and hit rate.
+3. Next-track preloading on and off: time from tapping next to hearing sound.
 
 Log every run in `LEARNING_LOG.md` in this format:
 
@@ -482,25 +480,29 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 - [x] Adaptive buffer, first version: `BufferPolicy` with the listening-time rule and the stall rule; buffer target on the status line
 - [x] Background playback (Background Modes › Audio)
 
-**3. Library and queue**
+**3. Library**
 
 - [ ] Write `build_library.sh`; run it on the tracks I've collected so far (aim for 50 to 70); host them and `tracks.json`
-- [ ] Library view with artwork caching, mini-player, next and previous, next-track preloading
+- [ ] Library view with artwork caching, the mini-player, next and previous
+- [ ] Tap-to-sound timer, from the tap to the first sound, shown on screen: the number prefetching has to improve
+- [ ] Upload build 2 to External TestFlight, the first build that's a real app (build number 2, `ITSAppUsesNonExemptEncryption` = NO)
+
+**4. Smart prefetching (the main focus)**
+
+- [ ] Baseline: tap-to-sound with no prefetching, cold songs, on Lab 100k
+- [ ] Research for the prediction (position on screen, finger down, history) into "Evidence"; I decide the rules
+- [ ] Level 1: warm the playlists of visible rows once scrolling settles; measure
+- [ ] Level 2: standby player holding the first segment of the most likely track; measure
+- [ ] Network rules from `NetworkMonitor`: Wi-Fi levels 1 and 2, mobile data level 1, Low Data Mode nothing
+- [ ] Next-track preloading
+- [ ] Small Lab screen: tap-to-sound, MB prefetched, hit rate, stalls, buffer target, bitrate
+
+**5. Experiments and polish**
+
+- [ ] Run experiments 1 to 3; fill in `LEARNING_LOG.md`
 - [ ] Lock Screen controls, remote commands, interruptions, route changes
-
-**4. Playback Lab**
-
-- [ ] `PlaybackMetrics` and `NetworkMonitor`
-- [ ] Test: airplane mode on, tap play, airplane mode off, wait 30 s without touching. If it doesn't recover by itself, restart loading when `NetworkMonitor` reports the connection is back (a mid-song stall already recovers by itself)
-- [ ] Lab screen with the bitrate chart and the buffer target
-- [ ] Quality picker and Data Saver
-- [ ] Adaptive buffer, full version: network and stall rules from `NetworkMonitor` and `PlaybackMetrics`
-
-**5. Smart prefetching, experiments and polish**
-
-- [ ] Smart prefetching, levels 1 and 2, with the network rules
-- [ ] Run experiments 1 to 3 and 6 at least; fill in `LEARNING_LOG.md`
 - [ ] VoiceOver labels, Dynamic Type, error and retry states, About screen with credits
+- [ ] If time: the bitrate chart; the airplane-mode test (airplane mode on, tap play, airplane mode off, wait 30 s; if it doesn't recover, restart loading when `NetworkMonitor` reports the connection is back)
 
 **6. Ship (deliverable due Dec 21)**
 
@@ -509,7 +511,7 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 
 **7. Present (Dec 22)**
 
-- [ ] Rehearse a 1-minute live demo with the Lab 100k profile: watch the buffer, the quality drop and recovery
+- [ ] Rehearse a 1-minute live demo with the Lab 100k profile: tap a likely song (plays at once), then an unlikely one (slower), and watch the buffer target switch at 0:30
 
 ## External TestFlight checklist
 
