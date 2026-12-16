@@ -13,6 +13,8 @@ struct MyCH3AppApp: App {
     // Created once here and shared through the environment, so every screen
     // (Library, mini-player, Now Playing, Lab) talks to the same player.
     @State private var engine = PlayerEngine()
+    // Created with the app, so the song list starts downloading before any screen appears.
+    @State private var catalog = TrackCatalog()
     @Environment(\.scenePhase) private var scenePhase
     // App state lives as long as the app's process, so the intro plays on a cold launch
     // and not when the app comes back from the background.
@@ -21,9 +23,9 @@ struct MyCH3AppApp: App {
     var body: some Scene {
         WindowGroup {
             ZStack {
-                // Now Playing is the whole app for now; with the Library it becomes
-                // the full-screen view that opens from the mini-player.
-                NowPlayingView(track: .september)
+                // The Library is the first screen; Now Playing opens from it, full screen.
+                LibraryView()
+                    .environment(catalog)
                     .environment(engine)
                     // While the app is on screen, the screen stays on, so the buffer and the numbers
                     // can be watched without touching the phone. Once it leaves the screen, the phone
@@ -38,7 +40,10 @@ struct MyCH3AppApp: App {
 
                 // On top of the app, which is already loading underneath while it plays.
                 if showsIntro {
-                    LaunchIntroView { showsIntro = false }
+                    LaunchIntroView {
+                        showsIntro = false
+                        catalog.introDidEnd()
+                    }
                 }
             }
         }

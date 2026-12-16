@@ -2,6 +2,7 @@ import SwiftUI
 
 struct NowPlayingView: View {
     @Environment(PlayerEngine.self) private var engine
+    @Environment(\.dismiss) private var dismiss
     /// What to show before anything plays; once a song is playing, the engine's track wins.
     let track: Track
 
@@ -11,6 +12,7 @@ struct NowPlayingView: View {
 
     var body: some View {
         VStack(spacing: 28) {
+            closeButton
             Spacer(minLength: 0)
             artwork
             titles
@@ -47,6 +49,18 @@ struct NowPlayingView: View {
         .aspectRatio(1, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .accessibilityHidden(true) // decorative: VoiceOver reads the title and artist instead
+    }
+
+    // Now Playing covers the whole screen, so the chevron is the way back to the Library.
+    private var closeButton: some View {
+        Button { dismiss() } label: {
+            Image(systemName: "chevron.down")
+                .font(.title3.weight(.semibold))
+                .frame(width: 44, height: 44)
+        }
+        .foregroundStyle(Theme.primaryText)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityLabel("Close Now Playing")
     }
 
     private var titles: some View {

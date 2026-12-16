@@ -97,7 +97,7 @@ Use a dark, music-app look with your own branding, and keep orange for the parts
 | Primary text | `#FFFFFF` | Titles, played part of the scrubber |
 | Secondary text | `#B3B3B3` | Artists, labels |
 | Buffered | `#9A9A9A` | Buffered part of the scrubber and mini-player line |
-| Accent | `#FFA24C` | Learning-goal parts only: quality badge, buffer label, Lab numbers |
+| Accent | `#FFA24C` | Learning-goal parts: quality badge, buffer label, Lab numbers. One exception (decided Dec 16): the outline around the playing song in the Library |
 
 - Use the system font (SF Pro) and SF Symbols for every icon.
 - Borrow these patterns: a bottom mini-player that persists across tabs, a full-screen Now Playing with large artwork and a chevron to dismiss, pill-shaped filter chips, and big round play/pause.
@@ -502,7 +502,7 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 
 - [x] Write `build_library.swift` and the `tracks.csv` song sheet (Dec 16)
 - [x] Run it on the tracks I've collected (aim for 50 to 70, HoliznaCC0 albums marked CC0 1.0, no collaborations); check each license; host them and `tracks.json` (Dec 16: 61 songs, 539 MB)
-- [ ] `TrackCatalog`: start loading `tracks.json` when the app starts, so the intro covers it; the intro never waits for it. Keep the last list on the phone and show it at once, then check for new songs in the background (decided Dec 16). Measure whether the list was ready before the intro ended
+- [x] `TrackCatalog`: start loading `tracks.json` when the app starts, so the intro covers it; the intro never waits for it. Keep the last list on the phone and show it at once, then check for new songs in the background (decided Dec 16). Measure whether the list was ready before the intro ended (Dec 16: built, shown in the Library's footer; device numbers still to log)
 - [ ] Library view with artwork caching, the mini-player, next and previous
 - [ ] Tap-to-sound timer, from the tap to the first sound, shown on screen: the number prefetching has to improve
 - [ ] Upload build 2 to External TestFlight, the first build that's a real app (build number 2, `ITSAppUsesNonExemptEncryption` = NO)

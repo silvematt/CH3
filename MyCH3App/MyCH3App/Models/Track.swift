@@ -13,8 +13,7 @@ struct Track: Codable, Identifiable, Hashable {
 }
 
 extension Track {
-    // Temporary: the one published song, until TrackCatalog downloads tracks.json.
-    // Its cover doesn't exist yet, so the screen shows the placeholder.
+    /// A sample song for SwiftUI previews. The app itself gets its songs from TrackCatalog.
     static let september = Track(
         id: "oceanking-september",
         title: "September",
