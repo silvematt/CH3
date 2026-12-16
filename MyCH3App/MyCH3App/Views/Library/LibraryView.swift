@@ -93,8 +93,13 @@ struct LibraryView: View {
 
     private var timingLine: String {
         var parts: [String] = []
-        if catalog.startedWithSavedList { parts.append("Saved list shown at once") }
-        parts.append(catalog.downloadTime.map { "list downloaded in \(seconds($0))" } ?? "downloading list…")
+        // With a saved list, GitHub usually answers "unchanged"; without one, it sends the whole list.
+        if catalog.startedWithSavedList {
+            parts.append("Saved list shown at once")
+            parts.append(catalog.checkTime.map { "checked GitHub in \(seconds($0))" } ?? "checking GitHub…")
+        } else {
+            parts.append(catalog.checkTime.map { "list downloaded in \(seconds($0))" } ?? "downloading list…")
+        }
         if let intro = catalog.introEndTime { parts.append("intro ended at \(seconds(intro))") }
         return parts.joined(separator: " · ")
     }
