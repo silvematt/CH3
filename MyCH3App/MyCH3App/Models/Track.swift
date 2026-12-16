@@ -14,14 +14,14 @@ struct Track: Codable, Identifiable, Hashable {
 
 extension Track {
     /// A sample song for SwiftUI previews. The app itself gets its songs from TrackCatalog.
-    static let september = Track(
-        id: "oceanking-september",
-        title: "September",
-        artist: "OceanKing",
-        durationSeconds: 149,
-        artworkURL: URL(string: "https://silvematt.github.io/academy-music-cdn/artwork/oceanking-september.jpg")!,
-        streamURL: URL(string: "https://silvematt.github.io/academy-music-cdn/hls/oceanking-september/master.m3u8")!,
-        license: "Pixabay Content License",
-        credit: "OceanKing, Pixabay (track 219737)"
+    static let sample = Track(
+        id: "holiznacc0-its-a-trap",
+        title: "ITS A TRAP",
+        artist: "HoliznaCC0",
+        durationSeconds: 71,
+        artworkURL: URL(string: "https://silvematt.github.io/academy-music-cdn/artwork/holiznacc0-after-dark.jpg")!,
+        streamURL: URL(string: "https://silvematt.github.io/academy-music-cdn/hls/holiznacc0-its-a-trap/master.m3u8")!,
+        license: "CC0 1.0 Universal",
+        credit: "HoliznaCC0, https://freemusicarchive.org/music/holiznacc0/after-dark"
     )
 }

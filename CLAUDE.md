@@ -108,9 +108,9 @@ Use a dark, music-app look with your own branding, and keep orange for the parts
 
 The app streams a library of 50 to 70 royalty-free tracks that I host as static HLS files on GitHub Pages. There's no server code: HLS is just a playlist file plus small audio segments, and the player does the clever work. A library this size is what makes smart prefetching worth doing: only some rows are on screen, so the app has to guess what I'll tap.
 
-**Size budget:** a published GitHub Pages site can be at most 1 GB (soft bandwidth limit: 100 GB a month). Measured on the first track: all 3 qualities together take about 3.1 MB per minute of music, so 1 GB holds about 300 minutes, which is about 85 tracks of 3.5 minutes. 50 to 70 tracks fit with room left for the experiment encodes. Measured on the whole library (Dec 16): 61 songs, 147 minutes, 539 MB, about 3.7 MB per minute with playlists and covers, so 54% of the limit.
+**Size budget:** a published GitHub Pages site can be at most 1 GB (soft bandwidth limit: 100 GB a month). Measured on the first track: all 3 qualities together take about 3.1 MB per minute of music, so 1 GB holds about 300 minutes, which is about 85 tracks of 3.5 minutes. 50 to 70 tracks fit with room left for the experiment encodes. Measured on the whole library (Dec 16): 60 songs, 145 minutes, 531 MB, about 3.7 MB per minute with playlists and covers, so 53% of the limit.
 
-1. **Choose tracks I'm allowed to use:** CC0, CC BY (with credit), or a royalty-free license. Take them from one source with one license where possible (for example one CC BY artist), so one license check and one credit format cover the whole library. Store each license and credit in `tracks.json`, and show the credits on an About screen. I'm choosing the tracks myself; I put the original files in `audio-source/` in this project, which git ignores. **The library (Dec 16):** 60 songs from nine HoliznaCC0 albums on Free Music Archive, each album page saying "The songs in this album are licensed under: CC0 1.0 Universal" (all nine checked Dec 16; no collaborations), plus September (OceanKing, Pixabay Content License). **Covers:** the albums' own artwork, embedded in the files (decided Dec 16). The album pages license the songs; the covers aren't mentioned explicitly, but the artist ships them inside the CC0 downloads and each album's description says "completely Public Domain, so use it how you want!". Credit the artist on the About screen anyway.
+1. **Choose tracks I'm allowed to use:** CC0, CC BY (with credit), or a royalty-free license. Take them from one source with one license where possible (for example one CC BY artist), so one license check and one credit format cover the whole library. Store each license and credit in `tracks.json`, and show the credits on an About screen. I'm choosing the tracks myself; I put the original files in `audio-source/` in this project, which git ignores. **The library (Dec 16):** 60 songs from nine HoliznaCC0 albums on Free Music Archive, each album page saying "The songs in this album are licensed under: CC0 1.0 Universal" (all nine checked Dec 16; no collaborations), September (OceanKing, Pixabay Content License), the first test song, was removed the same day, so the whole library is one artist under one licence. **Covers:** the albums' own artwork, embedded in the files (decided Dec 16). The album pages license the songs; the covers aren't mentioned explicitly, but the artist ships them inside the CC0 downloads and each album's description says "completely Public Domain, so use it how you want!". Credit the artist on the About screen anyway.
 2. **Encode each track into 3 quality levels** with `scripts/make_hls.sh`:
 
 ```bash
@@ -375,7 +375,7 @@ The Lab turns the learning goal into numbers: I change one thing, measure on a s
 | Bitrate over time | Sample `indicatedBitrate` every 2 s | Swift Charts step line |
 | Network | `NWPathMonitor`: interface, `isExpensive`, `isConstrained` | Wi-Fi or mobile, Low Data Mode |
 
-**Simulating bad networks:** on the iPhone, turn on Developer Mode, then go to Settings › Developer › Network Link Conditioner, pick a profile and turn on **Enable**. The built-in profiles (3G, Edge) weren't designed around our bitrates, so use these custom profiles, added in the same menu. They sit between our levels (64, 128, 256 kbps; peaks about 73, 141 and 278 kbps in `master.m3u8`):
+**Simulating bad networks:** on the iPhone, turn on Developer Mode, then go to Settings › Developer › Network Link Conditioner, pick a profile and turn on **Enable**. The built-in profiles (3G, Edge) weren't designed around our bitrates, so use these custom profiles, added in the same menu. They sit between our levels (64, 128, 256 kbps; peaks about 73, 141 and 278 kbps in `master.m3u8`, measured on September, the first test song). Peaks vary by song, so experiments use **Music Box 9** (4:00; peaks 72.8, 140.8 and 281.7 kbps, the closest to September's), with **Toy Box** (2:36; 73.3, 141.0, 279.6) as a second song for cold runs:
 
 | Profile | Download | Upload | Delay (each direction) | Loss | What we should see |
 | --- | --- | --- | --- | --- | --- |
@@ -501,7 +501,7 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 **3. Library**
 
 - [x] Write `build_library.swift` and the `tracks.csv` song sheet (Dec 16)
-- [x] Run it on the tracks I've collected (aim for 50 to 70, HoliznaCC0 albums marked CC0 1.0, no collaborations); check each license; host them and `tracks.json` (Dec 16: 61 songs, 539 MB)
+- [x] Run it on the tracks I've collected (aim for 50 to 70, HoliznaCC0 albums marked CC0 1.0, no collaborations); check each license; host them and `tracks.json` (Dec 16: 61 songs; September was removed the same day, so 60 songs, 531 MB)
 - [x] `TrackCatalog`: start loading `tracks.json` when the app starts, so the intro covers it; the intro never waits for it. Keep the last list on the phone and show it at once, then check for new songs in the background (decided Dec 16). Measure whether the list was ready before the intro ended (Dec 16: built, shown in the Library's footer; device numbers still to log)
 - [ ] Library view with artwork caching, the mini-player, next and previous
 - [ ] Tap-to-sound timer, from the tap to the first sound, shown on screen: the number prefetching has to improve
@@ -576,6 +576,6 @@ Settled on Dec 15:
 - [x] App name and bundle ID: keep the Xcode project `MyCH3App` and bundle ID `com.MATTIASILVESTRO.MYCH3App`; no rename
 - [x] Team: keep the project's current team (`RY8D6J85ZL`); don't change signing
 - [x] GitHub: code in the private repo `silvematt/CH3`; audio in the public repo `silvematt/academy-music-cdn`
-- [x] Tracks: 61 songs, 60 from nine HoliznaCC0 albums (CC0 1.0) plus September (Dec 16)
+- [x] Tracks: 60 songs from nine HoliznaCC0 albums (CC0 1.0); September removed (Dec 16)
 - [x] Minimum iOS: iOS 17 (my iPhone 17 runs iOS 27.0.1)
 - [x] Search: not now; the tabs are Library and Lab

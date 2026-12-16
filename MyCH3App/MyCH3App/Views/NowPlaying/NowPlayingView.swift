@@ -168,6 +168,6 @@ struct NowPlayingView: View {
 }
 
 #Preview {
-    NowPlayingView(track: .september)
+    NowPlayingView(track: .sample)
         .environment(PlayerEngine())
 }
