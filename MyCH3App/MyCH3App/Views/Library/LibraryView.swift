@@ -2,10 +2,11 @@ import SwiftUI
 
 /// The first screen: every song in the catalog. Tapping a song plays it; tapping the loaded song
 /// again, or the mini-player at the bottom, opens Now Playing.
-/// The artwork cache comes in the next step.
 struct LibraryView: View {
     @Environment(TrackCatalog.self) private var catalog
     @Environment(PlayerEngine.self) private var engine
+    @Environment(ArtworkCache.self) private var artwork
+    @Environment(\.displayScale) private var displayScale
     /// The song whose Now Playing screen is open; nil while it's closed.
     @State private var nowPlaying: Track?
 
@@ -41,13 +42,14 @@ struct LibraryView: View {
         .fullScreenCover(item: $nowPlaying) { track in
             NowPlayingView(track: track)
                 .environment(engine)
+                .environment(artwork)
         }
     }
 
     private var songList: some View {
         ScrollViewReader { proxy in
             List {
-                ForEach(catalog.tracks) { track in
+                ForEach(Array(catalog.tracks.enumerated()), id: \.element.id) { index, track in
                     TrackRow(
                         track: track,
                         playback: playback(of: track),
@@ -59,6 +61,7 @@ struct LibraryView: View {
                     .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 12))
                     .listRowBackground(Theme.background)
                     .listRowSeparator(.hidden)
+                    .onAppear { prefetchCovers(after: index) }
                 }
                 footer
                     .listRowBackground(Theme.background)
@@ -92,6 +95,13 @@ struct LibraryView: View {
         }
     }
 
+    /// When a row appears, the covers of the next rows start loading, so they're ready before they
+    /// scroll into view. 10 rows is about one screen ahead: our choice, not a measured number.
+    private func prefetchCovers(after index: Int) {
+        let next = catalog.tracks.dropFirst(index + 1).prefix(10).map(\.artworkURL)
+        artwork.prefetch(next, pixelSize: Int((TrackRow.coverSize * displayScale).rounded(.up)))
+    }
+
     /// Only the loaded song has a playback state; every other row has none.
     private func playback(of track: Track) -> TrackRow.Playback? {
         guard engine.currentTrack?.id == track.id else { return nil }
@@ -111,6 +121,8 @@ struct LibraryView: View {
                 .foregroundStyle(Theme.secondaryText)
             Text(timingLine)
                 .foregroundStyle(Theme.accent)
+            Text(coversLine)
+                .foregroundStyle(Theme.accent)
             if catalog.isOffline {
                 Text("Offline: showing the saved list")
                     .foregroundStyle(Theme.secondaryText)
@@ -119,6 +131,12 @@ struct LibraryView: View {
         .font(.footnote.monospacedDigit())
         .frame(maxWidth: .infinity)
         .padding(.vertical, 16)
+    }
+
+    /// First launch: every cover downloaded once. Later launches: all read from the phone.
+    private var coversLine: String {
+        let kb = (Double(artwork.bytesDownloaded) / 1000).rounded()
+        return "Covers: \(artwork.downloads) downloaded (\(Int(kb)) KB) · \(artwork.readsFromDisk) from the phone"
     }
 
     private var timingLine: String {
@@ -228,14 +246,12 @@ private struct TrackRow: View {
         }
     }
 
+    static let coverSize: CGFloat = 48
+
     private var cover: some View {
-        AsyncImage(url: track.artworkURL) { image in
-            image.resizable().scaledToFill()
-        } placeholder: {
-            Theme.card
-        }
-        .frame(width: 48, height: 48)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
+        CoverImage(url: track.artworkURL, pointSize: Self.coverSize) { Theme.card }
+            .frame(width: Self.coverSize, height: Self.coverSize)
+            .clipShape(RoundedRectangle(cornerRadius: 4))
     }
 }
 

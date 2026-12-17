@@ -4,7 +4,9 @@
 //   hls/<id>/...       three quality levels per song, made by make_hls.sh
 //   artwork/*.jpg      600 x 600 covers: one per album, taken from the songs' own files, or a
 //                      generated one (named after the song) for a song that has none
-//   tracks.json        the catalog the app downloads
+//   tracks.json        the catalog the app downloads. Cover addresses end in ?v=<fingerprint>,
+//                      taken from the picture's bytes: a changed cover gets a new address, so the
+//                      app can keep covers forever without asking GitHub whether they changed
 //
 // Song details live in tracks.csv (in CH3, versioned, unlike audio-source/). The script creates it
 // and then only adds to it: a new file gets a row guessed from its tags or its name, and rows I've
@@ -16,6 +18,7 @@
 
 import CoreGraphics
 import CoreText
+import CryptoKit
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -327,6 +330,7 @@ func main() throws {
     var encoded = 0
     // One cover file per album: its songs share it, so the app downloads it once, not once per song.
     var albumCovers: [String: String] = [:]   // album key -> cover file name
+    var fingerprints: [String: String] = [:]  // cover file name -> fingerprint, hashed once per file
     for row in rows where !row.excluded {
         let source = sourceDir.appending(path: row.file)
         guard fm.fileExists(atPath: source.path) else { missing.append(row); continue }
@@ -350,11 +354,18 @@ func main() throws {
             cover = "\(row.id).jpg"
             try makeCover(title: row.title, artist: row.artist, seed: row.id, to: artworkDir.appending(path: cover))
         }
+        // The first 8 hex digits of the picture's SHA-256. Covers come out byte-identical on every
+        // run, so the fingerprint only changes when the picture does. GitHub Pages ignores the
+        // ?v= part and serves the file as usual.
+        if fingerprints[cover] == nil {
+            let bytes = try Data(contentsOf: artworkDir.appending(path: cover))
+            fingerprints[cover] = SHA256.hash(data: bytes).prefix(4).map { String(format: "%02x", $0) }.joined()
+        }
         let duration = try probe(source).duration
         catalog.append(CatalogTrack(
             id: row.id, title: row.title, artist: row.artist,
             durationSeconds: (duration * 10).rounded() / 10,
-            artworkURL: "\(baseURL)/artwork/\(cover)",
+            artworkURL: "\(baseURL)/artwork/\(cover)?v=\(fingerprints[cover]!)",
             streamURL: "\(baseURL)/hls/\(row.id)/master.m3u8",
             license: row.license, credit: row.credit))
     }
@@ -365,7 +376,8 @@ func main() throws {
 
     // Every cover in use was just written, so any other file in artwork/ is left over (a renamed
     // song, a song that now uses its album's cover): remove it, so it never gets published.
-    let usedCovers = Set(catalog.map { ($0.artworkURL as NSString).lastPathComponent })
+    // File names, not addresses: an address ends in ?v=…, which no file on disk has.
+    let usedCovers = Set(fingerprints.keys)
     var removedCovers = 0
     for name in (try? fm.contentsOfDirectory(atPath: artworkDir.path)) ?? [] where !usedCovers.contains(name) && name.hasSuffix(".jpg") {
         try fm.removeItem(at: artworkDir.appending(path: name))

@@ -61,17 +61,15 @@ struct NowPlayingView: View {
     }
 
     private var artwork: some View {
-        AsyncImage(url: shown.artworkURL) { phase in
-            if let image = phase.image {
-                image.resizable().scaledToFill()
-            } else {
-                // While loading, and for songs whose cover isn't published yet.
-                ZStack {
-                    Theme.card
-                    Image(systemName: "music.note")
-                        .font(.system(size: 72))
-                        .foregroundStyle(Theme.secondaryText)
-                }
+        // 400 pt is about the widest the cover gets on an iPhone; the cache never decodes past the
+        // picture's own 600 px, so asking a little more than needed costs nothing.
+        CoverImage(url: shown.artworkURL, pointSize: 400) {
+            // While loading, and for songs whose cover isn't published yet.
+            ZStack {
+                Theme.card
+                Image(systemName: "music.note")
+                    .font(.system(size: 72))
+                    .foregroundStyle(Theme.secondaryText)
             }
         }
         .aspectRatio(1, contentMode: .fit)
@@ -196,4 +194,5 @@ struct NowPlayingView: View {
 #Preview {
     NowPlayingView(track: .sample)
         .environment(PlayerEngine())
+        .environment(ArtworkCache())
 }

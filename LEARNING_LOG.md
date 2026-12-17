@@ -128,3 +128,11 @@
 ## 2026-12-17 · Orange title for the playing song
 
 - The loaded song's title is orange like its outline. Checked contrast with the WCAG formula: #FFA24C on #121212 is about 9.4 : 1, above the 4.5 : 1 minimum for normal text.
+
+## 2026-12-17 · Artwork cache with fingerprinted cover addresses
+
+- `ArtworkCache` looks in memory (covers decoded at the size shown), then the phone's disk, then the network, with one download per file. Measured on the After Dark cover: 72 KB file, 1,440,000 bytes decoded at 600 px, 82,944 bytes as a 144 px row thumbnail (17× less); ImageIO doesn't upscale past 600 px.
+- `build_library.swift` adds `?v=<8 hex digits of the SHA-256>` to each cover address; two runs give a byte-identical `tracks.json`, and Pages serves the `?v=` address byte-identical to the plain one. So a cover address always means one picture, and the app never asks GitHub whether a cover changed.
+- Simulator, fresh install: the first launch downloaded 5 covers (350 KB), the albums of rows 0 to 20 (the first screen plus 10 rows ahead); the relaunch showed every cover 2.3 s after opening without rewriting any file. A fake old cover in the folder was deleted at the next launch.
+- Surprise from the docs: on iOS 27 `AsyncImage` already caches downloaded files by the HTTP rules, which I didn't know when I first explained the cache (now E10).
+- Without a limit, saved covers would only grow: every cover ever scrolled past stays, about 680 MB for 10,000 albums at our 68 KB average. `CoverDiskStore` (an actor, so a clean-up never deletes a file being written) now keeps them under 50 MB, about 700 covers, deleting the least recently used first; a read marks a cover as used. Tested with a temporary 200 KB limit: 5 covers (350 KB) were cut to the 3 newest (195,140 bytes), and the 2 downloaded first were deleted.

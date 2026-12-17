@@ -45,12 +45,8 @@ struct MiniPlayerView: View {
     }
 
     private var cover: some View {
-        AsyncImage(url: track.artworkURL) { image in
-            image.resizable().scaledToFill()
-        } placeholder: {
-            Theme.background
-        }
-        .frame(width: 40, height: 40)
+        CoverImage(url: track.artworkURL, pointSize: 40) { Theme.background }
+            .frame(width: 40, height: 40)
         .clipShape(RoundedRectangle(cornerRadius: 4))
     }
 
@@ -99,6 +95,7 @@ struct MiniPlayerView: View {
 #Preview {
     MiniPlayerView(track: .sample, open: {})
         .environment(PlayerEngine())
+        .environment(ArtworkCache())
         .padding()
         .background(Theme.background)
 }

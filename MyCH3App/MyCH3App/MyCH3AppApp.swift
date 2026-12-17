@@ -15,6 +15,8 @@ struct MyCH3AppApp: App {
     @State private var engine = PlayerEngine()
     // Created with the app, so the song list starts downloading before any screen appears.
     @State private var catalog = TrackCatalog()
+    // One cover cache for every screen, so each cover is downloaded and decoded once.
+    @State private var artwork = ArtworkCache()
     @Environment(\.scenePhase) private var scenePhase
     // App state lives as long as the app's process, so the intro plays on a cold launch
     // and not when the app comes back from the background.
@@ -27,6 +29,13 @@ struct MyCH3AppApp: App {
                 LibraryView()
                     .environment(catalog)
                     .environment(engine)
+                    .environment(artwork)
+                    // Saved covers follow the song list: when an album leaves it, or a cover's
+                    // picture changes (new fingerprint), the old file is deleted from the phone.
+                    .onChange(of: catalog.tracks, initial: true) { _, tracks in
+                        guard !tracks.isEmpty else { return } // no list yet: nothing to compare with
+                        artwork.removeUnused(keeping: Set(tracks.map(\.artworkURL)))
+                    }
                     // While the app is on screen, the screen stays on, so the buffer and the numbers
                     // can be watched without touching the phone. Once it leaves the screen, the phone
                     // sleeps normally and the music goes on in the background.

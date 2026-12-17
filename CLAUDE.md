@@ -135,7 +135,7 @@ ffmpeg -y -i "$in" -vn \
 - After running it, open `master.m3u8` and check that it lists 3 variants, each with `BANDWIDTH` and `CODECS`. If my ffmpeg version behaves differently, fix the script before encoding everything.
 - For the segment-length experiment, also encode one track with `-hls_time 2` and one with `-hls_time 10`.
 - Each track needs 600 × 600 JPEG artwork. Royalty-free tracks often have none, so the library script generates a simple cover (a color plus the title) when there isn't one.
-- **Scale with `scripts/build_library.swift`** (run `swift scripts/build_library.swift`): it runs `make_hls.sh` on every file in `audio-source/`, takes each album's own cover from its files (one file per album, shared by its songs, so the app downloads it once), generates one only for a song without artwork (a colour gradient with the title and artist in SF Pro, never green), removes covers no song uses any more, and writes `tracks.json`. Song details live in `tracks.csv` in the project root, which is versioned: the script adds a row for each new file, guessed from its tags or its name, and never overwrites rows I edit. A song is published only once its row has a title, an artist and a license. Adding tracks means dropping files in the folder and running it again; songs already encoded are skipped. It reports the site size against the 1 GB limit and never pushes.
+- **Scale with `scripts/build_library.swift`** (run `swift scripts/build_library.swift`): it runs `make_hls.sh` on every file in `audio-source/`, takes each album's own cover from its files (one file per album, shared by its songs, so the app downloads it once), generates one only for a song without artwork (a colour gradient with the title and artist in SF Pro, never green), removes covers no song uses any more, and writes `tracks.json`. Each cover address ends in `?v=` plus the first 8 hex digits of the picture's SHA-256 (decided Dec 17, E11): a changed picture gets a new address, so the app keeps covers without ever asking GitHub whether they changed. Covers come out byte-identical on every run, so the fingerprint only changes with the picture. Song details live in `tracks.csv` in the project root, which is versioned: the script adds a row for each new file, guessed from its tags or its name, and never overwrites rows I edit. A song is published only once its row has a title, an artist and a license. Adding tracks means dropping files in the folder and running it again; songs already encoded are skipped. It reports the site size against the 1 GB limit and never pushes.
 
 3. **Publish to a separate public GitHub repo with Pages enabled: `academy-music-cdn`** (GitHub account `silvematt`; local copy at `~/Desktop/Academy/academy-music-cdn/`). It must be public, because Pages on a free account only serves public repos. Add an empty `.nojekyll` file so Pages skips Jekyll processing; with thousands of segment files this keeps each deploy under Pages' 10-minute limit.
 
@@ -159,7 +159,7 @@ academy-music-cdn/
     "title": "Track title",
     "artist": "Artist name",
     "durationSeconds": 228,
-    "artworkURL": "https://silvematt.github.io/academy-music-cdn/artwork/track-id.jpg",
+    "artworkURL": "https://silvematt.github.io/academy-music-cdn/artwork/album-id.jpg?v=e9a89974",
     "streamURL": "https://silvematt.github.io/academy-music-cdn/hls/track-id/master.m3u8",
     "license": "CC BY 4.0",
     "credit": "Artist name, source URL"
@@ -193,7 +193,7 @@ Lines tie each part to the layer above or below it. Arrows show one service hand
 | `NowPlayingController` | class | `MPNowPlayingInfoCenter` and `MPRemoteCommandCenter` |
 | `AudioSessionController` | class | `.playback` category, interruptions, route changes |
 | `Prefetcher` | `@MainActor` class | Guesses which tracks I'll tap and warms them; follows the network rules (see "Smart prefetching") |
-| `ArtworkCache` | class | Downloads covers once, keeps them in memory, loads them just before their rows appear |
+| `ArtworkCache` | `@MainActor @Observable` class | Covers from memory (decoded at the size shown), then the phone's disk, then the network; one download per file; loads the next 10 rows' covers when a row appears; deletes saved covers the song list no longer uses; `CoverDiskStore` (an actor) keeps saved covers under 50 MB, deleting the least recently used first (decided Dec 17; our choice, not a measured number) (E10, E11) |
 
 The Xcode project keeps its name, `MyCH3App` (decided Dec 15), so the app's code lives in `MyCH3App/MyCH3App/`:
 
@@ -210,6 +210,8 @@ MyCH3App/MyCH3App/
   Services/AudioSessionController.swift
   Services/Prefetcher.swift
   Services/ArtworkCache.swift
+  Services/CoverDiskStore.swift
+  Views/CoverImage.swift            // a cover from ArtworkCache, for rows, mini-player and Now Playing
   Views/Library/LibraryView.swift
   Views/Library/MiniPlayerView.swift
   Views/NowPlaying/NowPlayingView.swift
@@ -474,6 +476,21 @@ Every design decision rests on sources I can cite. Each entry: the source, what 
 - *Used for:* the intro's length.
 - *Strength:* a classic, widely cited, but from 1993 and based on experience and older research rather than a new measurement.
 
+**E10 · Decoding images at the size they're shown.** Apple Developer Documentation: [`preparingThumbnail(of:)`](https://developer.apple.com/documentation/uikit/uiimage/preparingthumbnail(of:)), [`kCGImageSourceShouldCacheImmediately`](https://developer.apple.com/documentation/imageio/kcgimagesourceshouldcacheimmediately) and [`AsyncImage`](https://developer.apple.com/documentation/swiftui/asyncimage) (read Dec 17), plus my own measurement. Apple's WWDC 2018 talk "Image and Graphics Best Practices" covers the same topic, but its transcript wouldn't load, so it isn't used here.
+
+- *What it says:* "when the native image size is much larger than the bounds of the view, decoding the full size image creates unnecessary memory overhead. By creating a thumbnail image at a specified size with this method, you avoid the overhead of decoding the image at its full size." Decoding happens by default "only when you render the image"; `kCGImageSourceShouldCacheImmediately` decodes at creation instead. And: "In iOS 27, macOS 27, watchOS 27, tvOS 27, and visionOS 27 and later, AsyncImage caches downloaded image data following the transport protocol."
+- *Measured (Dec 17, ImageIO on the Mac):* the After Dark cover is a 71,957-byte file; decoded at full size (600 × 600, 4 bytes a pixel) it takes 1,440,000 bytes; as a 144 px row thumbnail (48 pt at 3×), 82,944 bytes, 17 times less. Asking 1,200 px of it returns 600 px: ImageIO doesn't upscale.
+- *What I concluded:* decode each cover once, at the size it's shown, on a background thread, and keep that in memory. The `AsyncImage` line corrects what I said before building: on iOS 27, which my iPhone runs, `AsyncImage` already keeps downloaded files by the HTTP rules (GitHub Pages: reuse for 10 minutes, then ask again). Our cache still adds decoded thumbnails in memory, no revalidation requests, covers loaded before their rows appear, the same behaviour on iOS 17 to 26, and numbers to measure.
+- *Used for:* `ArtworkCache` and `CoverImage`.
+- *Strength:* official documentation plus a measurement on our own covers; Apple gives no numbers of its own.
+
+**E11 · Versioned addresses ("cache busting").** MDN Web Docs, ["HTTP caching"](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Caching), section "Cache Busting" (read Dec 17).
+
+- *What it says:* "Content that never changes should be given a long `max-age` by using cache busting"; "it is a common best practice to change the URL each time the content changes"; URLs can "include a changing part based on a version number or hash value"; "the cache will not be reused again if the URL changes when a resource is updated." It shows both forms: "version in filename" (`bundle.v123.js`) and "version in query" (`bundle.js?v=123`).
+- *What I concluded:* put a hash of each cover's bytes in its address, as a query (`?v=`), so the files on GitHub never need renaming. `tracks.json` is already checked at every launch (ETag), so it always carries the current address, and a saved cover can be trusted for as long as its address is in the list. Checked Dec 17: GitHub Pages serves `…jpg?v=e9a89974` byte-identical to `…jpg`.
+- *Used for:* cover addresses in `build_library.swift`, and why `ArtworkCache` never revalidates.
+- *Strength:* a standard, widely used web practice, documented by MDN; written for browsers and web servers, but the idea is the same for our own cache.
+
 **Model · How much each buffer strategy should waste.** My calculation from E1, in `scripts/waste_model.swift` (run it with `swift scripts/waste_model.swift`).
 
 - *Assumptions:* a 3.5-minute song; skips after 30 s spread evenly over the rest of the song; the buffer fills instantly (fast network); E1's 2014 skip numbers.
@@ -503,7 +520,7 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 - [x] Write `build_library.swift` and the `tracks.csv` song sheet (Dec 16)
 - [x] Run it on the tracks I've collected (aim for 50 to 70, HoliznaCC0 albums marked CC0 1.0, no collaborations); check each license; host them and `tracks.json` (Dec 16: 61 songs; September was removed the same day, so 60 songs, 531 MB)
 - [x] `TrackCatalog`: start loading `tracks.json` when the app starts, so the intro covers it; the intro never waits for it. Keep the last list on the phone and show it at once, then check for new songs in the background (decided Dec 16). Measure whether the list was ready before the intro ended (Dec 16: built, shown in the Library's footer; device numbers still to log)
-- [ ] Library view with artwork caching, the mini-player, next and previous
+- [x] Library view with artwork caching, the mini-player, next and previous (Dec 16–17)
 - [ ] Tap-to-sound timer, from the tap to the first sound, shown on screen: the number prefetching has to improve
 - [ ] Upload build 2 to External TestFlight, the first build that's a real app (build number 2, `ITSAppUsesNonExemptEncryption` = NO)
 
@@ -514,6 +531,7 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 - [ ] Level 1: warm the playlists of visible rows once scrolling settles; measure
 - [ ] Level 2: standby player holding the first segment of the most likely track; measure
 - [ ] Network rules from `NetworkMonitor`: Wi-Fi levels 1 and 2, mobile data level 1, Low Data Mode nothing
+- [ ] Covers follow the network rules too: on slow networks and in Low Data Mode, load only on-screen covers, nothing ahead (noted Dec 17: on Lab 100k the first screen's 5 covers, 350 KB, would take about 28 s, competing with the song's audio; arithmetic, not yet measured)
 - [ ] Next-track preloading
 - [ ] Small Lab screen: tap-to-sound, MB prefetched, hit rate, stalls, buffer target, bitrate
 
