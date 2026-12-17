@@ -124,3 +124,7 @@
 - The mini-player sits in the Library's bottom `safeAreaInset`, not on top of the list, so the list stops above it and the last songs stay reachable. Its strip needs a solid background, or rows show through around the bar and under the home indicator (seen in the simulator).
 - Its 2 pt line uses the scrubber's colours: white played, grey downloaded ahead, dark not loaded. In the simulator, with ITS A TRAP loaded but paused, the grey part reached about a third of the song: the 20 s start buffer of a 71 s song.
 - Decided: tapping a new song in the Library only plays it, so picking songs never leaves the list. Now Playing opens from the mini-player, or from a second tap on the loaded song (playing or paused; that tap leaves playback alone).
+
+## 2026-12-17 · Orange title for the playing song
+
+- The loaded song's title is orange like its outline. Checked contrast with the WCAG formula: #FFA24C on #121212 is about 9.4 : 1, above the 4.5 : 1 minimum for normal text.

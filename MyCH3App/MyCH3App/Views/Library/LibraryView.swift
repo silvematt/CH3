@@ -174,7 +174,8 @@ private struct TrackRow: View {
                     cover
                     VStack(alignment: .leading, spacing: 2) {
                         Text(track.title)
-                            .foregroundStyle(Theme.primaryText)
+                            // Orange like the outline, so the playing song reads at a glance (Dec 17).
+                            .foregroundStyle(isCurrent ? Theme.accent : Theme.primaryText)
                         Text(track.artist)
                             .font(.subheadline)
                             .foregroundStyle(Theme.secondaryText)
