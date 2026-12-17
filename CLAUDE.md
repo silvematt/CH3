@@ -54,7 +54,7 @@ The app has three screens, matching the Challenge Response collage. The collage 
 
 | Screen | What it shows | Inspired by |
 | --- | --- | --- |
-| Library + mini-player | Track list with artwork, title, artist. A mini-player stays above the tab bar on every screen: artwork, title, play/pause, and a thin line under it showing played and buffered audio. Tapping it opens Now Playing; tapping a new song only plays it, without leaving the list, and tapping the loaded song again opens Now Playing (decided Dec 16). | Spotify library and player bar, Apple Music mini-player |
+| Library + mini-player | Track list with artwork, title, artist. A mini-player stays above the tab bar on every screen: artwork, title, play/pause, and a thin line under it showing played and buffered audio. Tapping it opens Now Playing; tapping a new song only plays it, without leaving the list, and tapping the loaded song again opens Now Playing (decided Dec 16). The loaded song's row has no play/pause button and shows an orange `waveform` symbol whose bars light up in turn while it plays, instead of a speaker, which could be read as a mute button (decided Dec 17). | Spotify library and player bar, Apple Music mini-player |
 | Now Playing | Large artwork, title, artist, a quality badge with the live bitrate, a scrubber with three layers (played, buffered, not loaded), playback controls, a status line such as "Buffered 24 s ahead · Wi-Fi" | Spotify controls and progress bar, Apple Music quality badge |
 | Playback Lab | Live metrics: tap-to-sound time, stalls, current bitrate, buffered seconds, buffer target, data used, MB prefetched and prefetch hit rate. A bitrate-over-time chart only if there's time | New: my learning goal |
 
@@ -97,7 +97,7 @@ Use a dark, music-app look with your own branding, and keep orange for the parts
 | Primary text | `#FFFFFF` | Titles, played part of the scrubber |
 | Secondary text | `#B3B3B3` | Artists, labels |
 | Buffered | `#9A9A9A` | Buffered part of the scrubber and mini-player line |
-| Accent | `#FFA24C` | Learning-goal parts: quality badge, buffer label, Lab numbers. One exception (decided Dec 16): the outline around the playing song in the Library, and its title (Dec 17) |
+| Accent | `#FFA24C` | Learning-goal parts: quality badge, buffer label, Lab numbers. One exception (decided Dec 16): the outline around the playing song in the Library, its title and its waveform icon (Dec 17) |
 
 - Use the system font (SF Pro) and SF Symbols for every icon.
 - Borrow these patterns: a bottom mini-player that persists across tabs, a full-screen Now Playing with large artwork and a chevron to dismiss, pill-shaped filter chips, and big round play/pause.

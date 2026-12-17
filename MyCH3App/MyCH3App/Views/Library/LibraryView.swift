@@ -53,8 +53,7 @@ struct LibraryView: View {
                     TrackRow(
                         track: track,
                         playback: playback(of: track),
-                        select: { select(track) },
-                        togglePlayback: { togglePlayback(track) }
+                        select: { select(track) }
                     )
                     // Narrower insets than the default, because each row now has its own inner
                     // padding: that keeps the playing song's outline clear of its cover and text.
@@ -85,8 +84,8 @@ struct LibraryView: View {
 
     private func select(_ track: Track) {
         // A new song only plays, so picking songs stays in the list. A second tap on the loaded
-        // song opens Now Playing, playing or paused, and leaves playback alone: its row has its
-        // own play/pause button (decided Dec 16).
+        // song opens Now Playing, playing or paused, and leaves playback alone (decided Dec 16);
+        // play/pause lives in the mini-player and Now Playing (decided Dec 17).
         if engine.currentTrack?.id == track.id {
             nowPlaying = track
         } else {
@@ -107,11 +106,6 @@ struct LibraryView: View {
         guard engine.currentTrack?.id == track.id else { return nil }
         if engine.isBuffering { return .loading }
         return engine.wantsToPlay ? .playing : .paused
-    }
-
-    /// Play/pause from the list, without opening Now Playing.
-    private func togglePlayback(_ track: Track) {
-        if engine.wantsToPlay { engine.pause() } else { engine.play(track) }
     }
 
     // Orange: launch timing is part of the learning goal. It moves to the Lab once that exists.
@@ -172,8 +166,8 @@ struct LibraryView: View {
     }
 }
 
-/// One song: cover, title, artist, length. The loaded song also gets a speaker icon,
-/// a play/pause button and an orange outline.
+/// One song: cover, title, artist, length. The loaded song also gets an animated orange waveform,
+/// an orange title and an orange outline.
 private struct TrackRow: View {
     enum Playback { case playing, loading, paused }
 
@@ -181,68 +175,77 @@ private struct TrackRow: View {
     /// nil for every song except the loaded one.
     let playback: Playback?
     let select: () -> Void
-    let togglePlayback: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isCurrent: Bool { playback != nil }
 
     var body: some View {
-        HStack(spacing: 4) {
-            Button(action: select) {
-                HStack(spacing: 12) {
-                    cover
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(track.title)
-                            // Orange like the outline, so the playing song reads at a glance (Dec 17).
-                            .foregroundStyle(isCurrent ? Theme.accent : Theme.primaryText)
-                        Text(track.artist)
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.secondaryText)
-                    }
-                    .lineLimit(1)
-                    Spacer(minLength: 8)
-                    Text(track.durationSeconds.minuteSecond)
-                        .font(.subheadline.monospacedDigit())
+        Button(action: select) {
+            HStack(spacing: 12) {
+                cover
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(track.title)
+                        // Orange like the outline, so the playing song reads at a glance (Dec 17).
+                        .foregroundStyle(isCurrent ? Theme.accent : Theme.primaryText)
+                    Text(track.artist)
+                        .font(.subheadline)
                         .foregroundStyle(Theme.secondaryText)
                 }
-                // The whole area is the tap target, empty space included, not only the text.
-                .contentShape(Rectangle())
+                .lineLimit(1)
+                Spacer(minLength: 8)
+                // Left of the length, so the lengths of all rows stay in one column.
+                if isCurrent { nowPlayingIcon }
+                Text(track.durationSeconds.minuteSecond)
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(Theme.secondaryText)
             }
-            .accessibilityValue(isCurrent ? "Now playing" : "")
-
-            if let playback {
-                Image(systemName: playback == .paused ? "speaker.fill" : "speaker.wave.2.fill")
-                    .foregroundStyle(Theme.primaryText)
-                    .padding(.leading, 8)
-                    .accessibilityHidden(true) // the row already says "Now playing"
-                Button(action: togglePlayback) {
-                    Group {
-                        if playback == .loading {
-                            ProgressView().tint(Theme.primaryText)
-                        } else {
-                            Image(systemName: playback == .paused ? "play.fill" : "pause.fill")
-                                .font(.title3)
-                                .foregroundStyle(Theme.primaryText)
-                        }
-                    }
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-                }
-                .accessibilityLabel(playback == .paused ? "Play \(track.title)" : "Pause \(track.title)")
-            }
+            // The whole area is the tap target, empty space included, not only the text.
+            .contentShape(Rectangle())
         }
-        // Two buttons in one list row: with the default style the whole row would act as one
-        // button, and a tap on pause would also hit the row's own action. The plain style keeps
-        // them separate.
+        // Plain: the default list style would tint the row and flash it grey on every tap.
         .buttonStyle(.plain)
+        .accessibilityValue(accessibilityState)
         // Every row gets the same padding, so the outline below doesn't shift the playing row.
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        // The playing song gets an orange outline as well as the speaker icon, so it stands out
-        // at a glance (decided Dec 16, an exception to keeping orange for the learning goal).
+        // The playing song gets an orange outline as well as the icon, so it stands out at a glance
+        // (decided Dec 16, an exception to keeping orange for the learning goal).
         .overlay {
             RoundedRectangle(cornerRadius: 8)
                 .stroke(Theme.accent, lineWidth: 1.5)
                 .opacity(isCurrent ? 1 : 0)
+        }
+    }
+
+    /// Orange bars that light up in turn while the song plays, and hold still while it's paused or
+    /// loading. It replaced a speaker, which could be read as a mute button (decided Dec 17).
+    /// With Reduce Motion on it stays still, and playing or paused is read out by VoiceOver instead.
+    private var nowPlayingIcon: some View {
+        let animates = playback == .playing && !reduceMotion
+        return ZStack {
+            // The still icon is always there underneath; only its opacity changes. On pause it fades
+            // in (0.25 s, a feel choice) instead of popping up fully orange; when playing starts it
+            // hides at once. Swapping two icons with a transition didn't fade (measured Dec 17).
+            Image(systemName: "waveform")
+                .opacity(animates ? 0 : 1)
+                .animation(animates ? nil : .easeOut(duration: 0.25), value: animates)
+            // The moving bars only exist while playing, so pausing removes them on the spot: a symbol
+            // animation that's merely switched off finishes its current round first (Dec 17).
+            if animates {
+                Image(systemName: "waveform")
+                    .symbolEffect(.variableColor.iterative.reversing)
+            }
+        }
+        .foregroundStyle(Theme.accent)
+        .accessibilityHidden(true) // the row's value already says playing or paused
+    }
+
+    private var accessibilityState: String {
+        switch playback {
+        case .playing: "Playing"
+        case .loading: "Loading"
+        case .paused: "Paused"
+        case nil: ""
         }
     }
 
@@ -259,4 +262,5 @@ private struct TrackRow: View {
     LibraryView()
         .environment(TrackCatalog())
         .environment(PlayerEngine())
+        .environment(ArtworkCache())
 }
