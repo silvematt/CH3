@@ -117,7 +117,7 @@
 ## 2026-12-16 · Swipe down to close Now Playing
 
 - A `DragGesture` on the whole screen moves Now Playing with the finger; `.presentationBackground(.clear)` lets the Library show through above it (checked in the simulator with the screen held 300 pt down). The scrubber keeps its own drag, because a gesture on a child view wins over one on its parent.
-- It closes past 250 pt of drag or a flick that would carry 400 pt; otherwise it springs back. Tuned on the iPhone: 150 pt of drag closed too easily, so 250; the flick went up to 600, then back to 400 after trying it. VoiceOver's escape gesture closes it too.
+- It closes past 250 pt of drag or a flick that would carry 400 pt; otherwise it springs back. Tuned on the iPhone: 150 pt of drag closed too easily, so 250; the flick went up to 600, then back to 400 after trying it. Then both to 200 (Dec 17), so a shorter drag or a lighter flick closes it. VoiceOver's escape gesture closes it too.
 
 ## 2026-12-16 · Mini-player
 
