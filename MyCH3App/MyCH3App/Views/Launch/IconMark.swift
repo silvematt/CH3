@@ -35,9 +35,11 @@ nonisolated enum IconMark {
     static let fullBufferedEnd: CGFloat = barRight
     static let fullPlayedEnd: CGFloat = barRight - knobRadius
 
-    /// The play triangle: three corners rounded with the icon's 32-unit radius.
+    /// The play triangle: three corners rounded with the icon's 32-unit radius. Moved 42 units left on
+    /// Dec 17 to follow the re-centred icon, which moved only the triangle, by exactly 42 pixels
+    /// (0 pixels differ). It now sits halfway between centring its box and centring its mass.
     static func triangle() -> CGPath {
-        let top = CGPoint(x: 386, y: 212), bottom = CGPoint(x: 386, y: 708), tip = CGPoint(x: 809.25, y: 460)
+        let top = CGPoint(x: 344, y: 212), bottom = CGPoint(x: 344, y: 708), tip = CGPoint(x: 767.25, y: 460)
         let radius: CGFloat = 32.25
         let path = CGMutablePath()
         // Start halfway down the flat left side, so every corner is drawn as an arc.
