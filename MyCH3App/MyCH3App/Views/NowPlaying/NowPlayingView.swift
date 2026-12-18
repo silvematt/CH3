@@ -181,7 +181,7 @@ struct NowPlayingView: View {
                     // keeps its place while there's no number yet, so the screen doesn't jump when it appears.
                     // Verbatim: a plain Text formats the number for the phone's region, and showed
                     // "1.078 ms" in the simulator (Dec 18).
-                    Text(verbatim: "Tap to sound \(tapToSoundMilliseconds ?? 0) ms")
+                    Text(verbatim: "Tap to sound \(tapToSoundMilliseconds ?? 0) ms" + (engine.startedFromPrefetch ? " · prefetched" : ""))
                         .opacity(tapToSoundMilliseconds == nil ? 0 : 1)
                         .accessibilityHidden(tapToSoundMilliseconds == nil)
                 }

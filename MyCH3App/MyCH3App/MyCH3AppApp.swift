@@ -12,7 +12,11 @@ import UIKit
 struct MyCH3AppApp: App {
     // Created once here and shared through the environment, so every screen
     // (Library, mini-player, Now Playing, Lab) talks to the same player.
-    @State private var engine = PlayerEngine()
+    @State private var engine: PlayerEngine
+    // Downloads the start of the songs on screen; the engine plays what it downloaded.
+    @State private var prefetcher: Prefetcher
+    // Connection, Low Data Mode, mobile data: decides whether prefetching may run.
+    @State private var network: NetworkMonitor
     // Created with the app, so the song list starts downloading before any screen appears.
     @State private var catalog = TrackCatalog()
     // One cover cache for every screen, so each cover is downloaded and decoded once.
@@ -26,6 +30,14 @@ struct MyCH3AppApp: App {
     // and not when the app comes back from the background.
     @State private var showsIntro = true
 
+    init() {
+        let network = NetworkMonitor()
+        let prefetcher = Prefetcher(network: network)
+        _network = State(initialValue: network)
+        _prefetcher = State(initialValue: prefetcher)
+        _engine = State(initialValue: PlayerEngine(prefetcher: prefetcher))
+    }
+
     var body: some Scene {
         WindowGroup {
             ZStack {
@@ -34,6 +46,7 @@ struct MyCH3AppApp: App {
                     .environment(catalog)
                     .environment(engine)
                     .environment(artwork)
+                    .environment(prefetcher)
                     // Saved covers follow the song list: when an album leaves it, or a cover's
                     // picture changes (new fingerprint), the old file is deleted from the phone.
                     .onChange(of: catalog.tracks, initial: true) { _, tracks in

@@ -187,13 +187,13 @@ Lines tie each part to the layer above or below it. Arrows show one service hand
 | --- | --- | --- |
 | `Track` | `struct`, `Codable` | One entry from `tracks.json` |
 | `TrackCatalog` | `@Observable` class | Downloads and decodes `tracks.json`; exposes `tracks` |
-| `PlayerEngine` | `@MainActor @Observable` class | Owns the `AVQueuePlayer`; play, pause, seek, next, previous; publishes current track, isPlaying, elapsed, duration, buffered-until, isBuffering, current bitrate |
+| `PlayerEngine` | `@MainActor @Observable` class | Owns the `AVQueuePlayer` (on a tap it takes over a prefetched song's waiting player, Dec 18); play, pause, seek, next, previous; publishes current track, isPlaying, elapsed, duration, buffered-until, isBuffering, current bitrate |
 | `PlaybackMetrics` | `@Observable` class | Startup time, stalls, bitrate samples, bytes, measured bandwidth |
 | `NetworkMonitor` | `@Observable` class | `NWPathMonitor`: interface type, `isExpensive`, `isConstrained` |
 | `BufferPolicy` | `struct` | Turns listening time, network and stalls into a forward-buffer target in seconds (see "Adaptive buffer") |
 | `NowPlayingController` | class | `MPNowPlayingInfoCenter` and `MPRemoteCommandCenter` |
 | `AudioSessionController` | class | `.playback` category, interruptions, route changes |
-| `Prefetcher` | `@MainActor` class | Guesses which tracks I'll tap and warms them; follows the network rules (see "Smart prefetching") |
+| `Prefetcher` | `@MainActor @Observable` class | A paused, muted waiting player for each song on the Library's screen (at most 24), the first alone, then 3 at a time; hands the tapped song's player to `PlayerEngine`; publishes seconds per song (the rows' bars), KB prefetched, hits and the first song's time to ready (see "Smart prefetching") |
 | `ArtworkCache` | `@MainActor @Observable` class | Covers from memory (decoded at the size shown), then the phone's disk, then the network; one download per file; loads the next 10 rows' covers when a row appears; deletes saved covers the song list no longer uses; `CoverDiskStore` (an actor) keeps saved covers under 50 MB, deleting the least recently used first (decided Dec 17; our choice, not a measured number) (E10, E11) |
 
 The Xcode project keeps its name, `MyCH3App` (decided Dec 15), so the app's code lives in `MyCH3App/MyCH3App/`:
@@ -327,29 +327,18 @@ So adaptive should cut waste by about three quarters compared with the default o
 
 The goal: when I tap a track I'm likely to tap, it plays almost instantly, and the app spends as little data as possible on tracks I don't play. Before sound starts, the player has to connect to the server, download `master.m3u8`, download the variant playlist and download the first segment. Prefetching does some of those steps before the tap. On the 3G profile each round trip waits about 0.2 s, and the first 6-second segment is about 48 KB at 64 kbps (about 0.5 s on 3G).
 
-**Levels, cheapest first**
+**Decided Dec 18: a waiting player for every song on screen** (my design; tested in E13):
 
-| Level | What it preloads | How | Cost per track |
-| --- | --- | --- | --- |
-| 1. Warm the playlists | Connection and playlists | Create an `AVURLAsset` early and load it (`try await asset.load(...)`); on tap, build `AVPlayerItem(asset:)` from that same asset | About 1 to 2 KB |
-| 2. Standby player | Also the first seconds of audio | One paused `AVPlayer` holding the top candidate's item with a small forward buffer. How to hand it over to the main player on tap is something to test and measure | About 50 to 200 KB |
+- Each song on the Library's screen gets a paused, muted player that downloads its start. When I tap that song, its player becomes the app's player (`PlayerEngine` switches to it). Downloaded audio stays inside the player that downloaded it, so this is the only way to use it (E13). Next and previous use it too, when that song was on screen.
+- How much: we ask for 6 s (one segment, the bars go from 0 to 6); the player always takes two segments, 12 s. At the lowest quality that's about 106 KB per song, 1.3 MB for a screen of 12 songs (E13).
+- The first song goes alone, because its time to ready is the network measurement; then 3 at a time (our choice).
+- No guessing which row I'll tap: every song on screen. Wait until scrolling has settled for 0.5 s, so a fast scroll doesn't start 20 downloads. A row that scrolls away stops loading; a ready one keeps its player while there's room. At most 24 waiting players (our choice; 24 worked in the simulator, E13), the one that left the screen first lets go first. The song playing isn't prefetched; the one played before it can be again.
+- Level 1 (warming only the playlists) dropped: a waiting player loads the playlists first anyway.
+- Not doing: our own segment cache with `AVAssetResourceLoaderDelegate` (it can't serve HLS segments), or `AVAssetDownloadTask`, Apple's offline downloads (see E13).
+- Visible: a grey bar on each row being prefetched; the Library's footer shows songs and KB prefetched, how many were played, the waiting players and the first song's time; Now Playing adds "· prefetched" to the tap-to-sound time.
+- To decide (found Dec 18): once a song has played on a fast network, `AVPlayer` starts new songs at a higher quality, so a prefetch takes about 415 KB at 256 kbps instead of 106 KB (E13). Capping the waiting players at the lowest quality (`preferredPeakBitRate` about 90,000) and lifting the cap on tap would keep 106 KB, with the first 12 s of a prefetched song at 64 kbps.
 
-- Keep at most one or two standby players: each one uses memory and audio decoding resources.
-- Not doing: our own segment cache with `AVAssetResourceLoaderDelegate`. As far as we know, `AVPlayer` doesn't take HLS media segments from a custom loader, so it would need a web server running on the phone.
-
-**Guessing what I'll tap**
-
-- Rows on screen: `List` builds rows lazily, so `.onAppear` and `.onDisappear` tell us what's visible. Wait until scrolling has settled for about 0.5 s, so a fast scroll doesn't start 20 downloads. Cancel work for rows that scroll away.
-- Finger down: start loading when the finger touches the row, not when it lifts.
-- Cap the work: warm at most about 10 assets at a time; level 2 only for the single best candidate.
-
-**Network rules**, from `NetworkMonitor`:
-
-| Network | Prefetch |
-| --- | --- |
-| Wi-Fi | Levels 1 and 2 |
-| Mobile data (`isExpensive`) | Level 1 only |
-| Low Data Mode (`isConstrained`) | Nothing |
+**Network rule** (decided Dec 18): prefetch only on a good, fast connection. Built Dec 18, the instant checks from `NetworkMonitor` (`NWPathMonitor`): no prefetching without a connection, in Low Data Mode (E15) or on mobile data and hotspots (`isExpensive`); downloads still running stop, songs already ready keep their players, and songs that failed are tried again once the network is fine. A yellow icon top-right then says why when tapped ("Prefetching was not performed because…"). Still to build: "too slow", judged by the first song's time to ready, once I've measured it on my iPhone (a 1 s limit was tried Dec 18 and removed before testing; the simulator's first song took 979 to 1,132 ms on the Mac's Wi-Fi). Prefetching regardless of the network costs data and stalls, most on slow networks (E14). `NWPath.linkQuality` (iOS 26+) is only a first guess: Apple says not to gate on it (E15). The cut-off for "too slow" comes from measurements on my iPhone (Wi-Fi, Lab 400k, Lab 100k). Consequence: on Lab 100k the yellow icon shows, so the instant-play demo and Experiment 1 run on a good network.
 
 **Measure it:** tap-to-sound time, MB prefetched, and hit rate (prefetched tracks that were then played, divided by tracks prefetched). Show them in the Lab.
 
@@ -504,6 +493,28 @@ Every design decision rests on sources I can cite. Each entry: the source, what 
 - *Used for:* `SleeveSpin`, the hidden sleeve.
 - *Strength:* Apple's own design talk and code, but from 2018 and about feel, not a measured study.
 
+**E13 · What the player keeps when prefetching (our tests, and Apple's advice).** Throwaway code in the simulator, Dec 18, players muted; a small web server on the Mac stood in for GitHub, so the network could be switched off. Logged in `LEARNING_LOG.md`.
+
+- *What we saw:* a paused player that was never told to play still downloads; asked for 1 to 6 s, it always took two segments (12 s) and stopped (the server's log: playlists, `seg_000` and `seg_001`). An item can't move to another player: "An AVPlayerItem cannot be associated with more than one instance of AVPlayer" (a crash). With the server off: a waiting player played its own song after 37 ms, up to 11.9 s; a new player given the asset another player had loaded never played (the same as the airplane-mode test on the iPhone, Dec 18); a song never loaded failed. 12 waiting players at once: all ready, memory +14 MB; 24: +20 MB; none failed, in two runs; each then played after about 18 ms. The whole app (GitHub, the Mac's Wi-Fi): 12 rows ready, 1,277 KB (106 KB each); a prefetched song 59 to 106 ms from tap to sound, a song never prefetched 653 ms; offline, prefetched songs 27 to 50 ms. After songs had played, new prefetches came at the highest quality (415 KB each, `high/` in the server's log).
+- *What Apple says:* an Apple engineer on the developer forums ([thread 649810](https://developer.apple.com/forums/thread/649810)): "As long as the AVPlayerItem remains as the active item on the AVPlayer, it should retain its buffers", but "it is a bad idea to try to keep that many players in memory" and "There is no really good way to cache more than, say, 4-6 videos in memory at once." Other routes: a custom loader can't serve HLS segments (error -12881, [thread 113063](https://developer.apple.com/forums/thread/113063)); [`AVAssetDownloadURLSession`](https://developer.apple.com/documentation/avfoundation/avassetdownloadurlsession) is for offline downloads: "Use a discretionary session for opportunistic downloads", which the system defers "until network and battery conditions are favorable", and a non-discretionary download "displays a Live Activity on the Lock Screen and in the Dynamic Island" ([`AVAssetDownloadTask`](https://developer.apple.com/documentation/avfoundation/avassetdownloadtask)); a developer reports partial downloads waiting 10 to 60 s offline ([thread 776053](https://developer.apple.com/forums/thread/776053), Mar 2025, unanswered).
+- *What I concluded:* the only way to use prefetched audio is to keep its player and play that very player. Audio players are much lighter than the video Apple's engineer talks about, so every song on screen (up to 24) is worth trying, checked on the iPhone.
+- *Used for:* the prefetching design.
+- *Strength:* direct measurements, but in the simulator, one or two runs each; Apple's advice is an engineer's forum answer about video, not documentation.
+
+**E14 · A big app prefetches the start of what comes next, and pays for ignoring the network.** Li, Xie, Netravali, Jamieson, ["Dashlet: Taming Swipe Uncertainty for Robust Short Video Streaming"](https://www.cs.princeton.edu/~ravian/publications/dashlet_nsdi23.pdf), USENIX NSDI 2023: TikTok measured on emulated networks (read Dec 18).
+
+- *What it says:* TikTok "always pre-buffers the first chunk for the next five videos regardless of network conditions, user patterns, and/or video. This, however, entails substantial QoE penalties and wasted data consumption"; "TikTok adopts the same buffering strategy regardless of network capacity". Dashlet, which adapts, has a median data wastage of 29.4%, "30.0% … lower than those with TikTok", and its gain is largest on slow networks: 543.7%, 221.4% and 36.6% better quality of experience at 2–4, 4–6 and 10–12 Mbps, diminishing "with throughput approaching to 20 Mbps".
+- *What I concluded:* prefetching the start of the items I might play is what a major app does, so the idea is sound; doing it whatever the network hurts most on slow networks, which is why we prefetch only on a good connection.
+- *Used for:* the network rule.
+- *Strength:* peer reviewed, measured on a real app; but video, not music, and TikTok as of the paper.
+
+**E15 · Low Data Mode and link quality (Apple).** WWDC 2019 session 712, ["Advances in Networking, Part 1"](https://developer.apple.com/videos/play/wwdc2019/712), and [`NWPath.linkQuality`](https://developer.apple.com/documentation/network/nwpath/linkquality-swift.property) (read Dec 18).
+
+- *What it says:* "Prefetching is a great technique for improving performance, but it has this downside that you may end up fetching resources that the user never needs. So, when you're in Low Data Mode, you can … eliminate your pre-fetching". On link quality (iOS 26+: good, moderate, minimal, unknown): "Use this value to tune initial values for algorithms that can scale with the capabilities of the network. Do not use this value to gate connection attempts or to override adjustments that would be made based on actual network performance."
+- *What I concluded:* no prefetching in Low Data Mode; link quality is at most a first guess, and our own measurement (the first song's time to ready) decides.
+- *Used for:* the network rule.
+- *Strength:* official. The WWDC quote comes from the session's transcript as shown in a search result; I haven't watched the session.
+
 **Model · How much each buffer strategy should waste.** My calculation from E1, in `scripts/waste_model.swift` (run it with `swift scripts/waste_model.swift`).
 
 - *Assumptions:* a 3.5-minute song; skips after 30 s spread evenly over the rest of the song; the buffer fills instantly (fast network); E1's 2014 skip numbers.
@@ -540,10 +551,12 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 **4. Smart prefetching (the main focus)**
 
 - [ ] Baseline: tap-to-sound with no prefetching, cold songs, on Lab 100k
-- [ ] Research for the prediction (position on screen, finger down, history) into "Evidence"; I decide the rules
-- [ ] Level 1: warm the playlists of visible rows once scrolling settles; measure
-- [ ] Level 2: standby player holding the first segment of the most likely track; measure
-- [ ] Network rules from `NetworkMonitor`: Wi-Fi levels 1 and 2, mobile data level 1, Low Data Mode nothing
+- [x] Research into "Evidence" (E13 to E15); decided Dec 18: no guessing, every song on screen
+- [x] ~~Level 1: warm the playlists of visible rows once scrolling settles; measure~~ Dropped Dec 18: a waiting player loads the playlists first anyway
+- [x] A waiting player for every song on screen, handed to the engine on tap (Dec 18; simulator: 59 to 106 ms against 653 ms, offline 27 to 50 ms; works on the iPhone)
+- [ ] Decide: cap the waiting players at the lowest quality (106 KB a song instead of up to 415 KB)
+- [x] Network rule, instant checks (Dec 18): no prefetching without a connection, in Low Data Mode or on mobile data; a yellow icon top-right with the reason (E14, E15; simulator checked with fake network reports; works on the iPhone)
+- [ ] Network rule, "too slow": measure the first song's time to ready on my iPhone (Wi-Fi, Lab 400k, Lab 100k), then I pick the cut-off
 - [ ] Covers follow the network rules too: on slow networks and in Low Data Mode, load only on-screen covers, nothing ahead (noted Dec 17: on Lab 100k the first screen's 5 covers, 350 KB, would take about 28 s, competing with the song's audio; arithmetic, not yet measured)
 - [ ] Next-track preloading
 - [ ] Small Lab screen: tap-to-sound, MB prefetched, hit rate, stalls, buffer target, bitrate

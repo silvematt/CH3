@@ -6,9 +6,11 @@ struct LibraryView: View {
     @Environment(TrackCatalog.self) private var catalog
     @Environment(PlayerEngine.self) private var engine
     @Environment(ArtworkCache.self) private var artwork
+    @Environment(Prefetcher.self) private var prefetcher
     @Environment(\.displayScale) private var displayScale
     /// The song whose Now Playing screen is open; nil while it's closed.
     @State private var nowPlaying: Track?
+    @State private var showsPrefetchNote = false
 
     var body: some View {
         NavigationStack {
@@ -25,6 +27,25 @@ struct LibraryView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.background)
             .navigationTitle("Library")
+            // My design (Dec 18): when prefetching is off, a yellow icon top-right says so, and a tap
+            // says why. Yellow, not the orange accent: it's a warning, not a measurement.
+            .toolbar {
+                if prefetcher.pauseReason != nil {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showsPrefetchNote = true } label: {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.yellow)
+                        }
+                        .accessibilityLabel("Prefetching off")
+                        .accessibilityHint("Shows why")
+                    }
+                }
+            }
+            .alert("Prefetching off", isPresented: $showsPrefetchNote, presenting: prefetcher.pauseReason) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { reason in
+                Text(prefetchNote(reason))
+            }
             // In the safe-area inset, not on top: the list then stops above the bar, so the last
             // songs and the footer can still scroll into view instead of hiding behind it.
             .safeAreaInset(edge: .bottom) {
@@ -53,6 +74,7 @@ struct LibraryView: View {
                     TrackRow(
                         track: track,
                         playback: playback(of: track),
+                        prefetched: prefetcher.seconds[track.id],
                         select: { select(track) }
                     )
                     // Narrower insets than the default, because each row now has its own inner
@@ -60,7 +82,13 @@ struct LibraryView: View {
                     .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 12))
                     .listRowBackground(Theme.background)
                     .listRowSeparator(.hidden)
-                    .onAppear { prefetchCovers(after: index) }
+                    // The list builds rows as they come on screen, so these tell the prefetcher
+                    // which songs are visible.
+                    .onAppear {
+                        prefetchCovers(after: index)
+                        prefetcher.rowAppeared(track, at: index)
+                    }
+                    .onDisappear { prefetcher.rowDisappeared(track.id) }
                 }
                 footer
                     .listRowBackground(Theme.background)
@@ -117,6 +145,12 @@ struct LibraryView: View {
                 .foregroundStyle(Theme.accent)
             Text(coversLine)
                 .foregroundStyle(Theme.accent)
+            Text(prefetchLine)
+                .foregroundStyle(Theme.accent)
+            if let prefetchTimes {
+                Text(prefetchTimes)
+                    .foregroundStyle(Theme.accent)
+            }
             if catalog.isOffline {
                 Text("Offline: showing the saved list")
                     .foregroundStyle(Theme.secondaryText)
@@ -131,6 +165,38 @@ struct LibraryView: View {
     private var coversLine: String {
         let kb = (Double(artwork.bytesDownloaded) / 1000).rounded()
         return "Covers: \(artwork.downloads) downloaded (\(Int(kb)) KB) · \(artwork.readsFromDisk) from the phone"
+    }
+
+    private func prefetchNote(_ reason: Prefetcher.PauseReason) -> String {
+        let why = switch reason {
+        case .noConnection:
+            "Prefetching was not performed because there's no internet connection."
+        case .lowDataMode:
+            "Prefetching was not performed because Low Data Mode is on."
+        case .mobileData:
+            "Prefetching was not performed because you're on mobile data or a hotspot, to save your data."
+        }
+        return why + " It starts again when the network changes."
+    }
+
+    /// Smart prefetching since launch: songs ready and the data they took, how many were then
+    /// played (the hit rate), and the waiting players holding songs right now.
+    private var prefetchLine: String {
+        let kb = Int((Double(prefetcher.bytes) / 1000).rounded())
+        return "Prefetched \(prefetcher.songsReady) (\(kb) KB) · \(prefetcher.hits) played · \(prefetcher.waitingCount) waiting"
+    }
+
+    /// How long a song takes to have its first 6 s: the first one alone (the network measurement),
+    /// then the middle value of all of them.
+    private var prefetchTimes: String? {
+        guard let first = prefetcher.firstReadyTime else { return nil }
+        let sorted = prefetcher.readyTimes.sorted()
+        let median = sorted[sorted.count / 2]
+        return "First song ready in \(milliseconds(first)) ms alone · typical \(milliseconds(median)) ms"
+    }
+
+    private func milliseconds(_ duration: Duration) -> Int {
+        Int((duration / .milliseconds(1)).rounded())
     }
 
     private var timingLine: String {
@@ -174,6 +240,8 @@ private struct TrackRow: View {
     let track: Track
     /// nil for every song except the loaded one.
     let playback: Playback?
+    /// Seconds of the song's start already prefetched, 0 to 6; nil if it isn't being prefetched.
+    let prefetched: Double?
     let select: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -194,7 +262,11 @@ private struct TrackRow: View {
                 .lineLimit(1)
                 Spacer(minLength: 8)
                 // Left of the length, so the lengths of all rows stay in one column.
-                if isCurrent { nowPlayingIcon }
+                if isCurrent {
+                    nowPlayingIcon
+                } else if let prefetched {
+                    prefetchBar(prefetched)
+                }
                 Text(track.durationSeconds.minuteSecond)
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(Theme.secondaryText)
@@ -240,12 +312,31 @@ private struct TrackRow: View {
         .accessibilityHidden(true) // the row's value already says playing or paused
     }
 
+    /// Prefetching made visible (decided Dec 18): how much of the song's first 6 s is already on the
+    /// phone, filling live as it downloads. Grey like the buffered part of the scrubber, because it's
+    /// the same thing: audio downloaded ahead.
+    private func prefetchBar(_ seconds: Double) -> some View {
+        let fraction = min(1, max(0, seconds / Prefetcher.target))
+        return Capsule()
+            .fill(Theme.notLoaded)
+            .overlay(alignment: .leading) {
+                Capsule()
+                    .fill(Theme.buffered)
+                    .frame(width: Self.barWidth * fraction)
+            }
+            .frame(width: Self.barWidth, height: 4)
+            .animation(.linear(duration: 0.2), value: fraction)
+            .accessibilityHidden(true) // the row's value says "Prefetched" instead
+    }
+
+    private static let barWidth: CGFloat = 28
+
     private var accessibilityState: String {
         switch playback {
         case .playing: "Playing"
         case .loading: "Loading"
         case .paused: "Paused"
-        case nil: ""
+        case nil: (prefetched ?? 0) >= Prefetcher.target ? "Prefetched" : ""
         }
     }
 
@@ -263,4 +354,5 @@ private struct TrackRow: View {
         .environment(TrackCatalog())
         .environment(PlayerEngine())
         .environment(ArtworkCache())
+        .environment(Prefetcher(network: NetworkMonitor()))
 }
