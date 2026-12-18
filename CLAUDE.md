@@ -260,7 +260,7 @@ LEARNING_LOG.md
 **Rules for the numbers**
 
 - Buffered ahead = the end of the loaded range that contains the current time, minus the current time.
-- Startup time = from the tap (`ContinuousClock.now`) to the first switch to `.playing`. Also record the access log's `startupTime` and compare the two.
+- Startup time = from the tap (`ContinuousClock.now`) to the first switch to `.playing`. Also record the access log's `startupTime` and compare the two. Decided Dec 18: shown as "Tap to sound" in milliseconds on Now Playing only, without `startupTime`. Timed: a tap on a new song, next and previous; not a resume or a song that starts by itself. When a new song replaces one that's playing, the player first reports "playing" again, unchanged: only a change from another state into `.playing` counts.
 - Current quality comes from the access log's `indicatedBitrate`. Measured network speed is `observedBitrate`.
 
 **Tuning controls**
@@ -367,7 +367,7 @@ The Lab turns the learning goal into numbers: I change one thing, measure on a s
 
 | Metric | How to measure it | Shown as |
 | --- | --- | --- |
-| Time to first sound | Own timer from tap to `.playing`; also the access log's `startupTime` | Seconds, one decimal |
+| Time to first sound | Own timer from tap to `.playing`; also the access log's `startupTime` | Milliseconds (decided Dec 18) |
 | Stalls | Count of `playbackStalledNotification`; also the access log's `numberOfStalls` | Count |
 | Current bitrate | Access log `indicatedBitrate` | kbps |
 | Network speed | Access log `observedBitrate` | Mbps |
@@ -521,7 +521,7 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 - [x] Run it on the tracks I've collected (aim for 50 to 70, HoliznaCC0 albums marked CC0 1.0, no collaborations); check each license; host them and `tracks.json` (Dec 16: 61 songs; September was removed the same day, so 60 songs, 531 MB)
 - [x] `TrackCatalog`: start loading `tracks.json` when the app starts, so the intro covers it; the intro never waits for it. Keep the last list on the phone and show it at once, then check for new songs in the background (decided Dec 16). Measure whether the list was ready before the intro ended (Dec 16: built, shown in the Library's footer; device numbers still to log)
 - [x] Library view with artwork caching, the mini-player, next and previous (Dec 16–17)
-- [ ] Tap-to-sound timer, from the tap to the first sound, shown on screen: the number prefetching has to improve
+- [x] Tap-to-sound timer, from the tap to the first sound, shown on screen: the number prefetching has to improve (Dec 18: in milliseconds, on Now Playing's stats only; device numbers still to log)
 - [ ] Upload build 2 to External TestFlight, the first build that's a real app (build number 2, `ITSAppUsesNonExemptEncryption` = NO)
 
 **4. Smart prefetching (the main focus)**

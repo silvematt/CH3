@@ -58,6 +58,13 @@ final class PlayerEngine {
     private(set) var queueIndex: Int?
     var hasNext: Bool { queueIndex.map { $0 + 1 < queue.count } ?? false }
 
+    // MARK: Tap-to-sound: the number smart prefetching has to bring down
+
+    /// From the tap that asked for a new song (a song in the Library, next or previous) to the
+    /// moment the player reports it's playing (decided Dec 18). Nil until measured.
+    private(set) var tapToSound: Duration?
+    @ObservationIgnored private var tapAt: ContinuousClock.Instant?
+
     // MARK: Player and observations
 
     // One player for the whole app, so two songs can never play at the same time.
@@ -112,6 +119,9 @@ final class PlayerEngine {
         // A new item for a different song, or to retry after an error;
         // otherwise play resumes where it paused.
         if track.id != currentTrack?.id || player.currentItem?.status == .failed || errorMessage != nil {
+            // The stopwatch starts here, inside the tap's own call, before any of our work.
+            tapAt = .now
+            tapToSound = nil
             currentTrack = track
             let item = AVPlayerItem(url: track.streamURL)
             // Before the item starts loading: left at 0, the player would decide, and on
@@ -136,6 +146,8 @@ final class PlayerEngine {
     func pause() {
         // A play still waiting for the audio session must not start after this pause.
         playTask?.cancel()
+        // Paused before any sound: there's nothing to time, and resuming later isn't a tap.
+        tapAt = nil
         player.pause()
     }
 
@@ -164,7 +176,19 @@ final class PlayerEngine {
             player.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] player, _ in
                 guard let self else { return }
                 let status = player.timeControlStatus
-                Task { @MainActor in self.timeControlStatus = status }
+                // Timestamped here, as the player reports the change, so the hop to the main actor
+                // isn't counted in the tap-to-sound time.
+                let changedAt = ContinuousClock.now
+                Task { @MainActor in
+                    // When a new song replaces one that's playing, the player first reports "playing"
+                    // again, unchanged, and only then waits and starts the new song (simulator, Dec 18):
+                    // only a change from another state into playing means the new song's sound started.
+                    // Compared with the last state we stored, because KVO's old value arrives empty
+                    // for this property.
+                    let startedPlaying = status == .playing && self.timeControlStatus != .playing
+                    self.timeControlStatus = status
+                    if startedPlaying { self.stopTapTimer(at: changedAt) }
+                }
             },
             player.observe(\.reasonForWaitingToPlay, options: [.initial, .new]) { [weak self] player, _ in
                 guard let self else { return }
@@ -238,7 +262,12 @@ final class PlayerEngine {
             NotificationCenter.default.addObserver(
                 forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
             ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.next() }
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.next()
+                    // The next song started by itself, without a tap: nothing to time.
+                    self.tapAt = nil
+                }
             },
             // The song broke off midway, for example because its files left the CDN:
             // show the retry message instead of a silent, frozen screen.
@@ -277,6 +306,13 @@ final class PlayerEngine {
                 Task { @MainActor in self.loadedRanges = ranges }
             },
         ]
+    }
+
+    private func stopTapTimer(at instant: ContinuousClock.Instant) {
+        // Only a change after the tap counts.
+        guard let tapAt, instant > tapAt else { return }
+        tapToSound = instant - tapAt
+        self.tapAt = nil
     }
 
     /// Adds the time played since the last tick. Ticks come every 0.25 s while playing;

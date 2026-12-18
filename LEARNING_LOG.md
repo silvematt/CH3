@@ -150,3 +150,10 @@
 - The new icon moved only the play triangle, exactly 42 pixels left on the 1024 grid: shifted back by 42, it matches the old one with 0 differing pixels, and nothing else changed (0 pixels). Its box centre (539.5) and centre of mass (484.4) average to 512, the bar's centre: optical centring.
 - `IconMark.triangle()` moved by 42 units, and the launch image was regenerated (32 px at 3×, the expected 31.5). Fit against the new icon: 265 of 102,567 orange pixels disagree (0.26%), exactly the old fit against the old icon, so the rest is the soft edge.
 - Caught in the simulator: after reinstalling over the old app, iOS still showed its cached old launch screen (triangle 70.2 units right of the bar's centre) before the new intro (28.1), a visible jump. A fresh install showed 28.1 for both. iOS keeps a saved picture of the launch screen, so after changing it, delete the app before testing.
+
+## 2026-12-18 · Tap-to-sound timer
+
+- Decided: the stopwatch (`ContinuousClock`) starts inside the tap's own call and stops at the player's first real switch to `.playing`, timestamped in the KVO callback so the hop to the main actor isn't counted. Shown in whole milliseconds as a third orange line in Now Playing's stats. Timed: Library taps, next, previous; not a resume or a song that starts by itself. The player's own `startupTime` ("until the player item is ready to play") isn't shown.
+- Checked in the simulator with the player muted, 5 scripted cases: tap 1,078 ms; next while playing 826 ms; next twice 0.3 s apart 1,120 ms, counted from the second tap; pause before sound and resume: no number; song ends and the next starts by itself: no number.
+- Bug found by that test: when a new song replaces one that's playing, AVPlayer reports "playing" again, unchanged (playing → playing), before waiting with "no item to play" and starting the new song. The first version stopped there: 0.56 ms. Asking KVO for the old value didn't help, because it arrives empty for this property; comparing with the last state the engine stored does.
+- A plain `Text` formats numbers for the phone's region: "1.078 ms" in the simulator. `Text(verbatim:)` shows "1078 ms".

@@ -174,12 +174,26 @@ struct NowPlayingView: View {
             if engine.currentTrack != nil {
                 // Orange: the adaptive buffer at work, the learning goal made visible. It stays
                 // on screen during a stall too. Data used stays here until the Lab exists.
-                Text("Target \(bufferTargetLabel) · \(engine.bytesDownloaded.formatted(.byteCount(style: .file))) downloaded")
-                    .foregroundStyle(Theme.accent)
+                Group {
+                    Text("Target \(bufferTargetLabel) · \(engine.bytesDownloaded.formatted(.byteCount(style: .file))) downloaded")
+                    // Tap-to-sound (decided Dec 18), the number prefetching has to bring down. The line
+                    // keeps its place while there's no number yet, so the screen doesn't jump when it appears.
+                    // Verbatim: a plain Text formats the number for the phone's region, and showed
+                    // "1.078 ms" in the simulator (Dec 18).
+                    Text(verbatim: "Tap to sound \(tapToSoundMilliseconds ?? 0) ms")
+                        .opacity(tapToSoundMilliseconds == nil ? 0 : 1)
+                        .accessibilityHidden(tapToSoundMilliseconds == nil)
+                }
+                .foregroundStyle(Theme.accent)
             }
         }
         .font(.footnote.monospacedDigit())
         .frame(minHeight: 40)
+    }
+
+    /// Whole milliseconds, with no thousands separator: "1.234 ms" would read as one and a bit.
+    private var tapToSoundMilliseconds: Int? {
+        engine.tapToSound.map { Int(($0 / .milliseconds(1)).rounded()) }
     }
 
     private var bufferTargetLabel: String {
