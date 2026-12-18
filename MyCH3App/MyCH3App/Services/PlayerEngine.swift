@@ -65,6 +65,13 @@ final class PlayerEngine {
     private(set) var tapToSound: Duration?
     @ObservationIgnored private var tapAt: ContinuousClock.Instant?
 
+    // MARK: Interruptions
+
+    /// What the listener last asked for: music (a song, next, previous, play) or silence (pause).
+    /// A phone call pauses the player without changing this, so afterwards the app knows
+    /// whether the music should come back.
+    @ObservationIgnored private var listenerWantsMusic = false
+
     // MARK: Player and observations
 
     // One player for the whole app, so two songs can never play at the same time.
@@ -116,6 +123,7 @@ final class PlayerEngine {
     }
 
     func play(_ track: Track) {
+        listenerWantsMusic = true
         // A new item for a different song, or to retry after an error;
         // otherwise play resumes where it paused.
         if track.id != currentTrack?.id || player.currentItem?.status == .failed || errorMessage != nil {
@@ -123,6 +131,10 @@ final class PlayerEngine {
             tapAt = .now
             tapToSound = nil
             currentTrack = track
+            // The new song starts at 0 with its length unknown, from this same moment: otherwise the
+            // old song's position shows for up to 0.25 s, on the scrubber and on the Lock Screen.
+            elapsed = 0
+            duration = 0
             let item = AVPlayerItem(url: track.streamURL)
             // Before the item starts loading: left at 0, the player would decide, and on
             // Wi-Fi it downloads the whole song in the first seconds.
@@ -144,11 +156,19 @@ final class PlayerEngine {
     }
 
     func pause() {
+        listenerWantsMusic = false
         // A play still waiting for the audio session must not start after this pause.
         playTask?.cancel()
         // Paused before any sound: there's nothing to time, and resuming later isn't a tap.
         tapAt = nil
         player.pause()
+    }
+
+    /// A call or Siri has finished and iOS says resuming is fine: the music comes back only if
+    /// the listener hadn't paused it before.
+    func resumeAfterInterruption() {
+        guard listenerWantsMusic, let currentTrack else { return }
+        play(currentTrack)
     }
 
     func seek(to seconds: Double) {
@@ -264,6 +284,9 @@ final class PlayerEngine {
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self else { return }
+                    // The last song of the list ended: the music is over, so a call ending later
+                    // mustn't start it again.
+                    if !self.hasNext { self.listenerWantsMusic = false }
                     self.next()
                     // The next song started by itself, without a tap: nothing to time.
                     self.tapAt = nil

@@ -361,7 +361,7 @@ Music has to keep playing with the screen locked, show up on the Lock Screen, an
 - **Audio session:** call `AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, policy: .longFormAudio)`, then `setActive(true)` before the first play.
 - **Now Playing info:** set title, artist, artwork (`MPMediaItemArtwork`), duration, elapsed time and playback rate on `MPNowPlayingInfoCenter.default()`. Update it when the track changes, on play/pause and after a seek, not on every tick.
 - **Remote commands:** handle play, pause, toggle play/pause, next track, previous track and change playback position on `MPRemoteCommandCenter.shared()`.
-- **Interruptions:** on `AVAudioSession.interruptionNotification`, pause when it begins. When it ends, resume only if the options include `.shouldResume`.
+- **Interruptions:** on `AVAudioSession.interruptionNotification`, pause when it begins. When it ends, resume only if the options include `.shouldResume`. Built Dec 18: `AVPlayer` pauses by itself when a call begins (Apple, "Handling audio interruptions"); after the call the app resumes only if iOS says `.shouldResume` and the listener hadn't pressed pause before the call (the engine remembers the last request, play or pause).
 - **Route changes:** on `AVAudioSession.routeChangeNotification` with reason `.oldDeviceUnavailable` (headphones unplugged, AirPods taken out), pause.
 
 Test on the device: lock the phone, use Control Center, trigger Siri or a call, and disconnect AirPods mid-song.
@@ -551,7 +551,7 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 **5. Experiments and polish**
 
 - [ ] Run experiments 1 to 3; fill in `LEARNING_LOG.md`
-- [ ] Lock Screen controls, remote commands, interruptions, route changes
+- [x] Lock Screen controls, remote commands, interruptions, route changes (Dec 18: `NowPlayingController` and `AudioSessionController`; checked in the simulator with fake calls and headphone events; the real Lock Screen, Control Center, Dynamic Island and calls to check on the iPhone)
 - [ ] VoiceOver labels, Dynamic Type, error and retry states, About screen with credits
 - [x] Launch screen that matches the app (no white flash) and a 1.2 s intro on every cold launch (side quest, Dec 16; may move to onboarding later)
 - [x] Hidden 3D record sleeve: a double tap on Now Playing's cover (five taps at first), RealityKit (SceneKit is deprecated since iOS 26), iOS 18+; the back is drawn from the song list, since no album came with back artwork; `tracks.json` gained each song's album; opening with a lift, a glow and one spin, and momentum with a scroll view's friction (E12) (side quest, Dec 18). Extras (the record peeking out, pinch to zoom) to decide later

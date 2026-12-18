@@ -17,6 +17,10 @@ struct MyCH3AppApp: App {
     @State private var catalog = TrackCatalog()
     // One cover cache for every screen, so each cover is downloaded and decoded once.
     @State private var artwork = ArtworkCache()
+    // The Lock Screen and Control Center player, and headphone buttons.
+    @State private var nowPlaying = NowPlayingController()
+    // Phone calls and Siri, and headphones coming out.
+    @State private var audioSession = AudioSessionController()
     @Environment(\.scenePhase) private var scenePhase
     // App state lives as long as the app's process, so the intro plays on a cold launch
     // and not when the app comes back from the background.
@@ -45,6 +49,11 @@ struct MyCH3AppApp: App {
                     // setting when an app leaves the screen.
                     .onChange(of: scenePhase, initial: true) { _, phase in
                         UIApplication.shared.isIdleTimerDisabled = (phase == .active)
+                    }
+                    // Before anything can play, so the first song already reaches the Lock Screen.
+                    .onAppear {
+                        nowPlaying.start(engine: engine, artwork: artwork)
+                        audioSession.start(engine: engine)
                     }
 
                 // On top of the app, which is already loading underneath while it plays.
