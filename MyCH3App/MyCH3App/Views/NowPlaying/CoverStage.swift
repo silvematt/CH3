@@ -25,6 +25,8 @@ struct CoverStage<Cover: View>: View {
     /// The glow's strength, from 0 (none) to 1 (the flare).
     @State private var glow: Double = 0
     @State private var sleeveImages: SleeveImages?
+    /// The opening's waiting part, kept so a close can cancel it before it builds the sleeve.
+    @State private var opening: Task<Void, Never>?
 
     private struct SleeveImages {
         let key: URL // the album's cover address: a new album means new pictures
@@ -49,6 +51,8 @@ struct CoverStage<Cover: View>: View {
             }
         }
         .background { glowLayer }
+        // A new song, by skip, previous or the last one ending, puts its flat cover back (decided Dec 18).
+        .onChange(of: track.id) { close() }
     }
 
     private var flatCover: some View {
@@ -84,11 +88,13 @@ struct CoverStage<Cover: View>: View {
                 glow = 1
             }
         }
-        Task {
+        opening = Task {
             // Both pictures take about 45 ms, well inside the lift. Without a cover to print
             // (not downloaded yet, offline), it sinks back.
             guard await loadSleeveImages() else { return close() }
             if !reduceMotion { try? await Task.sleep(for: .milliseconds(200)) }
+            // A song change meanwhile closed it: don't build the sleeve after all.
+            guard !Task.isCancelled else { return }
             // 2. Build the sleeve under the cover, which holds still, lifted and glowing.
             buildsSleeve = true
         }
@@ -111,6 +117,8 @@ struct CoverStage<Cover: View>: View {
     }
 
     private func close() {
+        opening?.cancel()
+        opening = nil
         withAnimation(.easeInOut(duration: 0.3)) {
             showsSleeve = false
             buildsSleeve = false
@@ -128,16 +136,12 @@ struct CoverStage<Cover: View>: View {
                 if let images = sleeveImages, images.key == track.artworkURL {
                     VinylSleeveView(front: images.front, back: images.back, name: images.key.absoluteString,
                                     restSize: Float(Self.restSize), spinsIn: showsSleeve, onReady: sleeveIsReady)
-                        // A new album builds a new sleeve, facing front again.
-                        .id(images.key)
                 } else {
                     ProgressView().tint(Theme.primaryText)
                 }
             }
             .overlay(alignment: .topTrailing) { closeButton }
             .transition(.opacity)
-            // Also when next or previous moves to another album while the sleeve is open.
-            .task(id: track.artworkURL) { await loadSleeveImages() }
     }
 
     private var closeButton: some View {
