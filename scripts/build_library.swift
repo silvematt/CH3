@@ -266,6 +266,8 @@ func extractCover(from file: URL, to url: URL) throws -> Bool {
 
 struct CatalogTrack: Encodable {
     let id, title, artist: String
+    /// For the back of the 3D sleeve (Dec 18); left out of tracks.json when the sheet has no album.
+    let album: String?
     let durationSeconds: Double
     let artworkURL, streamURL, license, credit: String
 }
@@ -364,6 +366,7 @@ func main() throws {
         let duration = try probe(source).duration
         catalog.append(CatalogTrack(
             id: row.id, title: row.title, artist: row.artist,
+            album: row.album.isEmpty ? nil : row.album,
             durationSeconds: (duration * 10).rounded() / 10,
             artworkURL: "\(baseURL)/artwork/\(cover)?v=\(fingerprints[cover]!)",
             streamURL: "\(baseURL)/hls/\(row.id)/master.m3u8",

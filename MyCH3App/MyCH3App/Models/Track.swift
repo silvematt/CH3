@@ -5,6 +5,8 @@ struct Track: Codable, Identifiable, Hashable {
     let id: String
     let title: String
     let artist: String
+    /// Optional: lists saved on the phone before Dec 18 have no albums, and must still load.
+    let album: String?
     let durationSeconds: Double
     let artworkURL: URL
     let streamURL: URL
@@ -18,6 +20,7 @@ extension Track {
         id: "holiznacc0-its-a-trap",
         title: "ITS A TRAP",
         artist: "HoliznaCC0",
+        album: "After Dark",
         durationSeconds: 71,
         artworkURL: URL(string: "https://silvematt.github.io/academy-music-cdn/artwork/holiznacc0-after-dark.jpg")!,
         streamURL: URL(string: "https://silvematt.github.io/academy-music-cdn/hls/holiznacc0-its-a-trap/master.m3u8")!,

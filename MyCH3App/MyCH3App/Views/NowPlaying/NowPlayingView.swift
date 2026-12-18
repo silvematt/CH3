@@ -16,7 +16,8 @@ struct NowPlayingView: View {
         VStack(spacing: 28) {
             closeButton
             Spacer(minLength: 0)
-            artwork
+            // A double tap on the cover opens the hidden 3D sleeve (Dec 18).
+            CoverStage(track: shown) { artwork }
             titles
             BufferedScrubber(
                 elapsed: engine.elapsed,

@@ -40,7 +40,7 @@ This project is for learning, so explain things as you build. I need to understa
 - Work in small steps: one feature at a time, and each step builds and runs on my iPhone before you start the next.
 - Before code for a new concept (HLS, key-value observation, the audio session, Now Playing), explain it in 3 to 5 sentences and say which Apple API does what.
 - In comments, explain why the code does something, not what it does. Keep files small.
-- Use Apple frameworks only, no third-party packages: SwiftUI, Observation, AVFoundation, MediaPlayer, Network, Swift Charts.
+- Use Apple frameworks only, no third-party packages: SwiftUI, Observation, AVFoundation, MediaPlayer, Network, Swift Charts, and RealityKit for the hidden 3D sleeve (Dec 18).
 - Ask me before you refactor working code or change the architecture.
 - After each step, tell me what to test on the device and what I should see.
 - When I ask "why", answer before you continue.
@@ -55,7 +55,7 @@ The app has three screens, matching the Challenge Response collage. The collage 
 | Screen | What it shows | Inspired by |
 | --- | --- | --- |
 | Library + mini-player | Track list with artwork, title, artist. A mini-player stays above the tab bar on every screen: artwork, title, play/pause, and a thin line under it showing played and buffered audio. Tapping it opens Now Playing; tapping a new song only plays it, without leaving the list, and tapping the loaded song again opens Now Playing (decided Dec 16). The loaded song's row has no play/pause button and shows an orange `waveform` symbol whose bars light up in turn while it plays, instead of a speaker, which could be read as a mute button (decided Dec 17). | Spotify library and player bar, Apple Music mini-player |
-| Now Playing | Large artwork, title, artist, a quality badge with the live bitrate, a scrubber with three layers (played, buffered, not loaded), playback controls, a status line such as "Buffered 24 s ahead · Wi-Fi" | Spotify controls and progress bar, Apple Music quality badge |
+| Now Playing | Large artwork, title, artist, a quality badge with the live bitrate, a scrubber with three layers (played, buffered, not loaded), playback controls, a status line such as "Buffered 24 s ahead · Wi-Fi". Hidden (decided Dec 18): a double tap on the cover (five taps at first, two since Dec 18) turns it into a 3D record sleeve you can spin with a finger, the album's cover on the front and a back drawn by the app (album, track list, licence, credit); it opens with a lift, a glow in the cover's colours and one spin, a flick keeps it spinning until a scroll view's friction stops it (E12), and a ✕ closes it | Spotify controls and progress bar, Apple Music quality badge |
 | Playback Lab | Live metrics: tap-to-sound time, stalls, current bitrate, buffered seconds, buffer target, data used, MB prefetched and prefetch hit rate. A bitrate-over-time chart only if there's time | New: my learning goal |
 
 **Must have by Dec 21**
@@ -158,6 +158,7 @@ academy-music-cdn/
     "id": "track-id",
     "title": "Track title",
     "artist": "Artist name",
+    "album": "Album name",
     "durationSeconds": 228,
     "artworkURL": "https://silvematt.github.io/academy-music-cdn/artwork/album-id.jpg?v=e9a89974",
     "streamURL": "https://silvematt.github.io/academy-music-cdn/hls/track-id/master.m3u8",
@@ -216,6 +217,10 @@ MyCH3App/MyCH3App/
   Views/Library/MiniPlayerView.swift
   Views/NowPlaying/NowPlayingView.swift
   Views/NowPlaying/BufferedScrubber.swift
+  Views/NowPlaying/CoverStage.swift        // the cover, or the hidden sleeve, and the swap between them
+  Views/NowPlaying/VinylSleeveView.swift   // the hidden 3D sleeve (RealityKit, iOS 18+)
+  Views/NowPlaying/SleeveSpin.swift        // how the sleeve turns: finger, momentum, friction
+  Views/NowPlaying/SleeveBack.swift        // the sleeve's back, drawn from the song list
   Views/Lab/PlaybackLabView.swift
   Views/Lab/BitrateChart.swift
   Views/About/AboutView.swift       // music credits
@@ -491,6 +496,14 @@ Every design decision rests on sources I can cite. Each entry: the source, what 
 - *Used for:* cover addresses in `build_library.swift`, and why `ArtworkCache` never revalidates.
 - *Strength:* a standard, widely used web practice, documented by MDN; written for browsers and web servers, but the idea is the same for our own cache.
 
+**E12 · Momentum that feels familiar.** Apple, ["Designing Fluid Interfaces"](https://developer.apple.com/videos/play/wwdc2018/803/), WWDC 2018, session 803: the transcript and the slides' code (read Dec 18).
+
+- *What it says:* when something is thrown, "it coasts along, and it slows down, using this familiar deceleration that we're familiar with from scrolling", and "we're leaning on that familiarity people have with scrolling and how far content will go when scrolled". The slides' code takes `UIScrollView.DecelerationRate.normal` and works out how far a throw travels as `(initialVelocity / 1000.0) * decelerationRate / (1.0 - decelerationRate)`: the speed keeps the rate's share of itself every millisecond. "This projection function isn't just useful for positions, you can also use it for scales, or even for rotations."
+- *Checked:* the rate is 0.998 (printed in the simulator, Dec 18), so the speed falls by e^-2.002 each second: 13.5% is left after 1 s.
+- *What I concluded:* the sleeve's spin slows exactly like a scrolled list, so a flick goes about as far as people already expect. The other numbers in the spin (half a turn per 200 pt, at most 3 turns a second) are taste, tuned on the device.
+- *Used for:* `SleeveSpin`, the hidden sleeve.
+- *Strength:* Apple's own design talk and code, but from 2018 and about feel, not a measured study.
+
 **Model · How much each buffer strategy should waste.** My calculation from E1, in `scripts/waste_model.swift` (run it with `swift scripts/waste_model.swift`).
 
 - *Assumptions:* a 3.5-minute song; skips after 30 s spread evenly over the rest of the song; the buffer fills instantly (fast network); E1's 2014 skip numbers.
@@ -541,6 +554,7 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 - [ ] Lock Screen controls, remote commands, interruptions, route changes
 - [ ] VoiceOver labels, Dynamic Type, error and retry states, About screen with credits
 - [x] Launch screen that matches the app (no white flash) and a 1.2 s intro on every cold launch (side quest, Dec 16; may move to onboarding later)
+- [x] Hidden 3D record sleeve: a double tap on Now Playing's cover (five taps at first), RealityKit (SceneKit is deprecated since iOS 26), iOS 18+; the back is drawn from the song list, since no album came with back artwork; `tracks.json` gained each song's album; opening with a lift, a glow and one spin, and momentum with a scroll view's friction (E12) (side quest, Dec 18). Extras (the record peeking out, pinch to zoom) to decide later
 - [ ] If time: the bitrate chart; the airplane-mode test (airplane mode on, tap play, airplane mode off, wait 30 s; if it doesn't recover, restart loading when `NetworkMonitor` reports the connection is back)
 
 **6. Ship (deliverable due Dec 21)**
