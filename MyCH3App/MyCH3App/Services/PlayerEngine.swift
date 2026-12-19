@@ -69,6 +69,7 @@ final class PlayerEngine {
     private(set) var startedFromPrefetch = false
     /// Hands over the waiting players of songs prefetched in the Library. nil in previews.
     @ObservationIgnored private let prefetcher: Prefetcher?
+    @ObservationIgnored private let settings: AppSettings
 
     // MARK: Interruptions
 
@@ -96,8 +97,9 @@ final class PlayerEngine {
     @ObservationIgnored private var lastAccessLogRead = ContinuousClock.now
     @ObservationIgnored private var playTask: Task<Void, Never>?
 
-    init(prefetcher: Prefetcher? = nil) {
+    init(prefetcher: Prefetcher? = nil, settings: AppSettings? = nil) {
         self.prefetcher = prefetcher
+        self.settings = settings ?? AppSettings() // previews pass none
         // By default a queue player drops a finished song and is left with nothing to play.
         // Pausing on it instead lets the end notification pick the next song from our list.
         // Next-track preloading (Milestone 4) will hand the player its next song in advance.
@@ -148,7 +150,7 @@ final class PlayerEngine {
             isSeeking = false
             // Left at 0, the player would decide, and on Wi-Fi it downloads the whole song in the
             // first seconds.
-            let firstTarget = BufferPolicy.target(secondsListened: 0, stalls: 0)
+            let firstTarget = target(secondsListened: 0, stalls: 0)
                 .seconds(songDuration: track.durationSeconds)
             if !isRetry, let waiting = prefetcher?.handOver(track) {
                 // Prefetched in the Library: its audio is inside its waiting player and can't move to
@@ -305,7 +307,7 @@ final class PlayerEngine {
         secondsListened = 0
         lastTickPosition = nil
         stallsThisSong = 0
-        bufferTarget = BufferPolicy.target(secondsListened: 0, stalls: 0)
+        bufferTarget = target(secondsListened: 0, stalls: 0)
         itemNotificationObservers.forEach(NotificationCenter.default.removeObserver)
         itemNotificationObservers = []
         guard let item = player.currentItem else { return }
@@ -420,9 +422,16 @@ final class PlayerEngine {
         updateBufferTarget()
     }
 
-    /// Asks the policy again; only a changed answer goes to the player.
-    private func updateBufferTarget() {
-        let target = BufferPolicy.target(secondsListened: secondsListened, stalls: stallsThisSong)
+    /// The policy's answer, or iOS's own choice when Adaptive buffer is off in Settings.
+    private func target(secondsListened: Double, stalls: Int) -> BufferPolicy.Target {
+        guard settings.adaptiveBuffer else { return .systemDecides }
+        return BufferPolicy.target(secondsListened: secondsListened, stalls: stalls)
+    }
+
+    /// Asks the policy again; only a changed answer goes to the player. Also called when the
+    /// switch in Settings is flipped, so a paused song follows it too.
+    func updateBufferTarget() {
+        let target = target(secondsListened: secondsListened, stalls: stallsThisSong)
         guard target != bufferTarget else { return }
         bufferTarget = target
         player.currentItem?.preferredForwardBufferDuration = target.seconds(songDuration: duration)

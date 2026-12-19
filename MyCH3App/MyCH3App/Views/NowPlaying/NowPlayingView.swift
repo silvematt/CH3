@@ -2,6 +2,7 @@ import SwiftUI
 
 struct NowPlayingView: View {
     @Environment(PlayerEngine.self) private var engine
+    @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
     /// How far the screen has been pulled down by a swipe; 0 when it's not being dragged.
     @State private var dragOffset: CGFloat = 0
@@ -101,7 +102,7 @@ struct NowPlayingView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let kbps = engine.qualityKbps {
+            if settings.showsQualityBadge, let kbps = engine.qualityKbps {
                 qualityBadge(kbps)
             }
         }
@@ -158,6 +159,8 @@ struct NowPlayingView: View {
         .foregroundStyle(Theme.primaryText)
     }
 
+    /// Errors and "Buffering" always show: they explain why there's no sound. The numbers are
+    /// optional (Settings › On screen).
     private var statusLine: some View {
         VStack(spacing: 4) {
             Group {
@@ -167,12 +170,12 @@ struct NowPlayingView: View {
                 } else if engine.isBuffering {
                     Text(engine.waitingReason ?? "Loading…")
                         .foregroundStyle(Theme.secondaryText)
-                } else if engine.currentTrack != nil {
+                } else if engine.currentTrack != nil, settings.showsPlaybackStats {
                     Text("Buffered \(Int(engine.bufferedAhead)) s ahead")
                         .foregroundStyle(Theme.accent)
                 }
             }
-            if engine.currentTrack != nil {
+            if engine.currentTrack != nil, settings.showsPlaybackStats {
                 // Orange: the adaptive buffer at work, the learning goal made visible. It stays
                 // on screen during a stall too. Data used stays here until the Lab exists.
                 Group {
@@ -202,6 +205,7 @@ struct NowPlayingView: View {
         case .ahead(let seconds): "\(Int(seconds)) s ahead"
         case .restOfSong(.listened): "whole song"
         case .restOfSong(.stalled): "whole song (after a stall)"
+        case .systemDecides: "set by iOS"
         }
     }
 }
@@ -210,4 +214,5 @@ struct NowPlayingView: View {
     NowPlayingView(track: .sample)
         .environment(PlayerEngine())
         .environment(ArtworkCache())
+        .environment(AppSettings())
 }

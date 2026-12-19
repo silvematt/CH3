@@ -69,6 +69,18 @@ final class ArtworkCache {
         Task { await disk.removeAll(except: keep) }
     }
 
+    /// Bytes of covers saved on the phone, for Settings › Storage.
+    func savedSize() async -> Int {
+        await disk.totalSize()
+    }
+
+    /// Settings › Clear saved covers. The decoded copies go too, so every cover really is downloaded
+    /// again the next time it's shown.
+    func clearSaved() async {
+        memory.removeAllObjects()
+        await disk.removeAll(except: [])
+    }
+
     // MARK: Files
 
     private func file(for url: URL) async -> Data? {

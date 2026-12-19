@@ -36,6 +36,11 @@ actor CoverDiskStore {
         }
     }
 
+    /// Bytes of saved covers, for Settings › Storage.
+    func totalSize() -> Int {
+        savedFiles().reduce(0) { $0 + $1.size }
+    }
+
     /// Over the limit, deletes the least recently used covers until it fits again. The cover
     /// just written is the newest, so it's always the last to go.
     private func trimToLimit() {

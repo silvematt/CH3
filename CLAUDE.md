@@ -50,13 +50,14 @@ This project is for learning, so explain things as you build. I need to understa
 
 ## What we're building
 
-The app has three screens, matching the Challenge Response collage. The collage shows a Tiziano Ferro song only as a visual example. The real app streams royalty-free tracks that I host myself.
+The app has three main screens, matching the Challenge Response collage, plus Settings. The collage shows a Tiziano Ferro song only as a visual example. The real app streams royalty-free tracks that I host myself.
 
 | Screen | What it shows | Inspired by |
 | --- | --- | --- |
 | Library + mini-player | Track list with artwork, title, artist. A mini-player stays above the tab bar on every screen: artwork, title, play/pause, and a thin line under it showing played and buffered audio. Tapping it opens Now Playing; tapping a new song only plays it, without leaving the list, and tapping the loaded song again opens Now Playing (decided Dec 16). The loaded song's row has no play/pause button and shows an orange `waveform` symbol whose bars light up in turn while it plays, instead of a speaker, which could be read as a mute button (decided Dec 17). | Spotify library and player bar, Apple Music mini-player |
 | Now Playing | Large artwork, title, artist, a quality badge with the live bitrate, a scrubber with three layers (played, buffered, not loaded), playback controls, a status line such as "Buffered 24 s ahead · Wi-Fi". Hidden (decided Dec 18): a double tap on the cover (five taps at first, two since Dec 18) turns it into a 3D record sleeve you can spin with a finger, the album's cover on the front and a back drawn by the app (album, track list, licence, credit); it opens with a lift, a glow in the cover's colours and one spin, a flick keeps it spinning until a scroll view's friction stops it (E12); a ✕ closes it, and so does a new song (skip, previous or the song ending), which puts the flat cover back | Spotify controls and progress bar, Apple Music quality badge |
 | Playback Lab | Live metrics: tap-to-sound time, stalls, current bitrate, buffered seconds, buffer target, data used, MB prefetched and prefetch hit rate. A bitrate-over-time chart only if there's time | New: my learning goal |
+| Settings (decided Dec 19) | Opened by a gear in the Library's top-right corner; the yellow network warning stands to its left. One page per feature: **Prefetching** (enable, show bars, show network warning, prefetch on mobile data), **Adaptive buffer** (on/off; off means iOS decides), **On screen** (playback stats, quality badge, the Library's loading numbers), **Storage** (size of saved covers, clear them), **General** (keep screen on; the intro always plays, so it has no switch), **About** (version, music credits), and "Reset all settings". Every default is what the app did before; only "Prefetch on mobile data" is off (E16) | iOS's own Settings |
 
 **Must have by Dec 21**
 
@@ -97,7 +98,7 @@ Use a dark, music-app look with your own branding, and keep orange for the parts
 | Primary text | `#FFFFFF` | Titles, played part of the scrubber |
 | Secondary text | `#B3B3B3` | Artists, labels |
 | Buffered | `#9A9A9A` | Buffered part of the scrubber and mini-player line |
-| Accent | `#FFA24C` | Learning-goal parts: quality badge, buffer label, Lab numbers. One exception (decided Dec 16): the outline around the playing song in the Library, its title and its waveform icon (Dec 17) |
+| Accent | `#FFA24C` | Learning-goal parts: quality badge, buffer label, Lab numbers. One exception (decided Dec 16): the outline around the playing song in the Library, its title and its waveform icon (Dec 17). Also the switches in Settings (Dec 19), because iOS's default green looks like another music app's on a dark screen |
 
 - Use the system font (SF Pro) and SF Symbols for every icon.
 - Borrow these patterns: a bottom mini-player that persists across tabs, a full-screen Now Playing with large artwork and a chevron to dismiss, pill-shaped filter chips, and big round play/pause.
@@ -191,6 +192,7 @@ Lines tie each part to the layer above or below it. Arrows show one service hand
 | `PlaybackMetrics` | `@Observable` class | Startup time, stalls, bitrate samples, bytes, measured bandwidth |
 | `NetworkMonitor` | `@Observable` class | `NWPathMonitor`: interface type, `isExpensive`, `isConstrained` |
 | `BufferPolicy` | `struct` | Turns listening time, network and stalls into a forward-buffer target in seconds (see "Adaptive buffer") |
+| `AppSettings` | `@MainActor @Observable` class | Every switch in Settings, saved in `UserDefaults`; screens and services read the same object, so a switch works at once (Dec 19) |
 | `NowPlayingController` | class | `MPNowPlayingInfoCenter` and `MPRemoteCommandCenter` |
 | `AudioSessionController` | class | `.playback` category, interruptions, route changes |
 | `Prefetcher` | `@MainActor @Observable` class | A paused, muted waiting player for each song on the Library's screen (at most 24), the first alone, then 3 at a time; hands the tapped song's player to `PlayerEngine`; publishes seconds per song (the rows' bars), KB prefetched, hits and the first song's time to ready (see "Smart prefetching") |
@@ -212,6 +214,7 @@ MyCH3App/MyCH3App/
   Services/Prefetcher.swift
   Services/ArtworkCache.swift
   Services/CoverDiskStore.swift
+  Services/AppSettings.swift
   Views/CoverImage.swift            // a cover from ArtworkCache, for rows, mini-player and Now Playing
   Views/Library/LibraryView.swift
   Views/Library/MiniPlayerView.swift
@@ -223,7 +226,9 @@ MyCH3App/MyCH3App/
   Views/NowPlaying/SleeveBack.swift        // the sleeve's back, drawn from the song list
   Views/Lab/PlaybackLabView.swift
   Views/Lab/BitrateChart.swift
-  Views/About/AboutView.swift       // music credits
+  Views/Settings/SettingsView.swift    // the list of pages, and the look they share
+  Views/Settings/SettingsPages.swift   // one small page per feature
+  Views/About/AboutView.swift       // version and music credits, inside Settings
   Views/Launch/IconMark.swift       // the icon's shapes, shared with the launch image script
   Views/Launch/LaunchIntroView.swift
 scripts/make_hls.sh
@@ -319,6 +324,8 @@ It's one of the main reasons I'm building the app. Every rule below rests on a s
 
 So adaptive should cut waste by about three quarters compared with the default on Wi-Fi. It wastes 5 s more per play than a fixed 30 s buffer, and in exchange the plays most likely to be finished are protected against signal loss of any length. Experiment 3 measures whether the real numbers agree.
 
+**The switch** (Dec 19): Settings › Adaptive buffer. Off sets the target to `0`, so iOS decides, as in an app without this feature; Now Playing then says "Target set by iOS". A change applies to the song already loaded.
+
 **Make it visible:** show the current target on Now Playing's status line and in the Lab, so the demo shows it change from "20 s" to "whole song".
 
 **How we build it.** Before any code, Claude explains the idea and the trade-off of each rule, with its evidence, and I decide the numbers. Claude writes the code. When a rule changes, update its evidence or experiment result in the same commit.
@@ -335,6 +342,7 @@ The goal: when I tap a track I'm likely to tap, it plays almost instantly, and t
 - No guessing which row I'll tap: every song on screen. Wait until scrolling has settled for 0.5 s, so a fast scroll doesn't start 20 downloads. A row that scrolls away stops loading; a ready one keeps its player while there's room. At most 24 waiting players (our choice; 24 worked in the simulator, E13), the one that left the screen first lets go first. The song playing isn't prefetched; the one played before it can be again.
 - Level 1 (warming only the playlists) dropped: a waiting player loads the playlists first anyway.
 - Not doing: our own segment cache with `AVAssetResourceLoaderDelegate` (it can't serve HLS segments), or `AVAssetDownloadTask`, Apple's offline downloads (see E13).
+- Switches (Dec 19): Settings › Prefetching. Turning it off also empties the waiting players, so the next tap measures a start without prefetching (Experiment 1's baseline). "Prefetch on mobile data" lifts only the mobile-data rule, never Low Data Mode.
 - Visible: a grey bar on each row being prefetched; the Library's footer shows songs and KB prefetched, how many were played, the waiting players and the first song's time; Now Playing adds "· prefetched" to the tap-to-sound time.
 - To decide (found Dec 18): once a song has played on a fast network, `AVPlayer` starts new songs at a higher quality, so a prefetch takes about 415 KB at 256 kbps instead of 106 KB (E13). Capping the waiting players at the lowest quality (`preferredPeakBitRate` about 90,000) and lifting the cap on tap would keep 106 KB, with the first 12 s of a prefetched song at 64 kbps.
 
@@ -391,6 +399,7 @@ Run each experiment 3 times on the same profile and record the median.
 2. **Adaptive buffer.** Setups: fixed 30 s, system decides (`0`) and adaptive (`BufferPolicy`); optionally fixed 5 s and 15 s. Run two scenarios for each setup:
    - Skip after 10 s: data used (MB), which shows the waste.
    - Signal lost for 30 s starting at 0:40 (airplane mode, or Network Link Conditioner's 100% Loss profile): stalls and seconds stalled.
+   - The switch in Settings covers two setups, adaptive and "system decides"; a fixed 30 s would need a code change (Dec 19).
    - Compare the results with the prediction in Evidence, "Model".
 3. Next-track preloading on and off: time from tapping next to hearing sound.
 
@@ -515,6 +524,13 @@ Every design decision rests on sources I can cite. Each entry: the source, what 
 - *Used for:* the network rule.
 - *Strength:* official. The WWDC quote comes from the session's transcript as shown in a search result; I haven't watched the session.
 
+**E16 · What Apple says about settings.** Apple Human Interface Guidelines, [Settings](https://developer.apple.com/design/human-interface-guidelines/settings) (read Dec 19).
+
+- *What it says:* "Aim to provide default settings that give the best experience to the largest number of people." "Minimize the number of settings you offer. Although people appreciate having control over an app or game, too many settings can make the experience feel less approachable". "Respect people's systemwide settings and avoid including redundant versions of them in your custom settings area."
+- *What I concluded:* every default is what the app already did, so nobody has to open Settings; dark mode, text size and Reduce Motion stay out, because iOS controls them; crossfade, an equaliser and downloads stay out, because each is a feature, not a switch. One page per feature keeps the first page short.
+- *Used for:* the Settings screen.
+- *Strength:* official guidance; it gives no number for "too many".
+
 **Model · How much each buffer strategy should waste.** My calculation from E1, in `scripts/waste_model.swift` (run it with `swift scripts/waste_model.swift`).
 
 - *Assumptions:* a 3.5-minute song; skips after 30 s spread evenly over the rest of the song; the buffer fills instantly (fast network); E1's 2014 skip numbers.
@@ -565,7 +581,8 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 
 - [ ] Run experiments 1 to 3; fill in `LEARNING_LOG.md`
 - [x] Lock Screen controls, remote commands, interruptions, route changes (Dec 18: `NowPlayingController` and `AudioSessionController`; checked in the simulator with fake calls and headphone events; the real Lock Screen, Control Center, Dynamic Island and calls to check on the iPhone)
-- [ ] VoiceOver labels, Dynamic Type, error and retry states, About screen with credits
+- [x] Settings, opened by a gear in the Library, with a page per feature, and the About screen with the music credits (Dec 19; every switch checked live and after a relaunch in the simulator; approved the same day)
+- [ ] VoiceOver labels, Dynamic Type, error and retry states
 - [x] Launch screen that matches the app (no white flash) and a 1.2 s intro on every cold launch (side quest, Dec 16; may move to onboarding later)
 - [x] Hidden 3D record sleeve: a double tap on Now Playing's cover (five taps at first), RealityKit (SceneKit is deprecated since iOS 26), iOS 18+; the back is drawn from the song list, since no album came with back artwork; `tracks.json` gained each song's album; opening with a lift, a glow and one spin, and momentum with a scroll view's friction (E12) (side quest, Dec 18). Extras (the record peeking out, pinch to zoom) to decide later
 - [ ] If time: the bitrate chart; the airplane-mode test (airplane mode on, tap play, airplane mode off, wait 30 s; if it doesn't recover, restart loading when `NetworkMonitor` reports the connection is back)

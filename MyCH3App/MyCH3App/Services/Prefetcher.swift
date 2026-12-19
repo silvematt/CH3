@@ -14,6 +14,8 @@ import Observation
 /// Not on every network (decided Dec 18): never without a connection, in Low Data Mode or on mobile
 /// data. The Library then shows a yellow icon with the reason (`pauseReason`). A rule for networks
 /// that are too slow waits for measurements on the iPhone.
+///
+/// Settings can turn it off or allow mobile data (Dec 19).
 @MainActor
 @Observable
 final class Prefetcher {
@@ -27,7 +29,7 @@ final class Prefetcher {
     /// To check on the iPhone.
     static let maxWaiting = 24
 
-    /// Why prefetching is off right now.
+    /// Why the network keeps prefetching off right now.
     enum PauseReason: Equatable {
         case noConnection
         case lowDataMode
@@ -36,7 +38,8 @@ final class Prefetcher {
 
     // MARK: What the Library shows
 
-    /// nil while prefetching is on; otherwise the reason it's off, behind the yellow icon.
+    /// The network's reason for no prefetching, behind the yellow icon; nil when there's none, and
+    /// when it's switched off in Settings: that's a choice, not something to warn about.
     private(set) var pauseReason: PauseReason?
     /// Seconds of each song's start already downloaded, 0 to 6: the bars in the rows.
     private(set) var seconds: [Track.ID: Double] = [:]
@@ -57,8 +60,9 @@ final class Prefetcher {
     // MARK: Bookkeeping
 
     @ObservationIgnored private let network: NetworkMonitor
-    /// The network as last seen, so only a real change starts or stops anything.
-    @ObservationIgnored private var lastStatus: NetworkMonitor.Status?
+    @ObservationIgnored private let settings: AppSettings
+    /// The network and the switches as last seen, so only a real change starts or stops anything.
+    @ObservationIgnored private var lastRules: Rules?
     /// Rows on screen, with their place in the list, so songs are prefetched from the top down.
     @ObservationIgnored private var visible: [Track.ID: (track: Track, index: Int)] = [:]
     @ObservationIgnored private var waiting: [Track.ID: Waiting] = [:] {
@@ -81,9 +85,17 @@ final class Prefetcher {
         var leftScreen: ContinuousClock.Instant?
     }
 
-    init(network: NetworkMonitor) {
+    /// Everything that decides whether prefetching may run.
+    private struct Rules: Equatable {
+        var isEnabled: Bool
+        var allowsMobileData: Bool
+        var status: NetworkMonitor.Status?
+    }
+
+    init(network: NetworkMonitor, settings: AppSettings) {
         self.network = network
-        watchNetwork()
+        self.settings = settings
+        watchRules()
     }
 
     // MARK: What the Library tells us
@@ -120,27 +132,41 @@ final class Prefetcher {
         return (song.player, song.isReady)
     }
 
-    // MARK: The network rule
+    // MARK: The network rule and the switches
 
-    /// Re-reads the network whenever iOS reports a change (Observation, as the views do).
-    private func watchNetwork() {
+    private var rules: Rules {
+        Rules(isEnabled: settings.prefetching,
+              allowsMobileData: settings.prefetchesOnMobileData,
+              status: network.status)
+    }
+
+    /// Re-reads the rules whenever iOS reports a network change or a switch is flipped in Settings
+    /// (Observation, as the views do).
+    private func watchRules() {
         withObservationTracking {
-            _ = network.status
+            _ = rules
         } onChange: { [weak self] in
             guard let self else { return }
             // Called just before the change: read the new value once it's done, then watch again.
-            Task { @MainActor in
-                self.networkChanged()
-                self.watchNetwork()
-            }
+            Task { @MainActor in self.watchRules() }
         }
-        networkChanged()
+        rulesChanged()
     }
 
-    private func networkChanged() {
-        guard let status = network.status, status != lastStatus else { return }
-        lastStatus = status
-        pauseReason = Self.reason(for: status)
+    private func rulesChanged() {
+        let rules = rules
+        guard rules != lastRules else { return }
+        lastRules = rules
+        guard rules.isEnabled else {
+            // Switched off: ready songs go too, so a tap then measures a start without prefetching
+            // (Experiment 1's baseline).
+            pauseReason = nil
+            settleTask?.cancel()
+            for id in Array(waiting.keys) { release(id) }
+            return
+        }
+        guard let status = rules.status else { return }
+        pauseReason = Self.reason(for: status, allowsMobileData: rules.allowsMobileData)
         if pauseReason == nil {
             // Songs that failed on the old network, for example while offline, get another chance.
             failed.removeAll()
@@ -152,11 +178,11 @@ final class Prefetcher {
 
     /// No connection: nothing can download. Low Data Mode: Apple's advice is to eliminate
     /// prefetching there (E15). Mobile data or a hotspot: data that costs money, spent on songs
-    /// that are mostly never played (decided Dec 18: Wi-Fi only).
-    private static func reason(for status: NetworkMonitor.Status) -> PauseReason? {
+    /// that are mostly never played, so only if Settings allows it (off by default).
+    private static func reason(for status: NetworkMonitor.Status, allowsMobileData: Bool) -> PauseReason? {
         if !status.isConnected { return .noConnection }
         if status.isConstrained { return .lowDataMode }
-        if status.isExpensive { return .mobileData }
+        if status.isExpensive && !allowsMobileData { return .mobileData }
         return nil
     }
 
@@ -181,8 +207,8 @@ final class Prefetcher {
     }
 
     private func startNext() {
-        // Nothing before iOS's first report on the network, and nothing while the rule says no.
-        guard network.status != nil, pauseReason == nil else { return }
+        // Nothing before iOS's first report on the network, and nothing while the rules say no.
+        guard settings.prefetching, network.status != nil, pauseReason == nil else { return }
         // The first song goes alone, because its time is the measurement. After that up to 3 at
         // once: our choice.
         let limit = firstReadyTime == nil ? 1 : 3

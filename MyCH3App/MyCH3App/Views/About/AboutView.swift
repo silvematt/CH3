@@ -1,0 +1,72 @@
+import SwiftUI
+
+/// The app's version and the music credits. Everything comes from the song list, so a new album
+/// gets its credit without touching this screen. CC0 asks for no credit; the artist gets one anyway.
+struct AboutView: View {
+    @Environment(TrackCatalog.self) private var catalog
+
+    private struct Album: Identifiable {
+        let name: String
+        let artist: String
+        let license: String
+        let page: URL?
+        var songs: Int
+        var id: String { name + artist }
+    }
+
+    var body: some View {
+        SettingsPage(title: "About") {
+            Section {
+                LabeledContent("Stream Lab", value: version)
+            }
+            Section {
+                ForEach(albums) { album in
+                    if let page = album.page {
+                        Link(destination: page) { credit(album) }
+                            .accessibilityHint("Opens the album's page in the browser")
+                    } else {
+                        credit(album)
+                    }
+                }
+            } header: {
+                Text("Music")
+            } footer: {
+                Text("Thank you to the artists for sharing their music. Tap an album to open its page.")
+            }
+        }
+    }
+
+    private func credit(_ album: Album) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(album.name)
+                .foregroundStyle(Theme.primaryText) // a link would turn it orange
+            Text("\(album.artist) · \(album.songs) \(album.songs == 1 ? "song" : "songs") · \(album.license)")
+                .font(.footnote)
+                .foregroundStyle(Theme.secondaryText)
+        }
+    }
+
+    /// The albums in the song list's order, each once.
+    private var albums: [Album] {
+        var found: [Album] = []
+        for track in catalog.tracks {
+            let name = track.album ?? track.title
+            if let index = found.firstIndex(where: { $0.name == name && $0.artist == track.artist }) {
+                found[index].songs += 1
+            } else {
+                // The credit reads "Artist, page address" (build_library.swift).
+                let address = track.credit.components(separatedBy: ", ").last ?? ""
+                let page = address.hasPrefix("https://") ? URL(string: address) : nil
+                found.append(Album(name: name, artist: track.artist, license: track.license, page: page, songs: 1))
+            }
+        }
+        return found
+    }
+
+    private var version: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(version) (\(build))"
+    }
+}

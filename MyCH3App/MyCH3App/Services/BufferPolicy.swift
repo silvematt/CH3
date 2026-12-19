@@ -10,6 +10,8 @@ struct BufferPolicy {
         case ahead(seconds: Double)
         /// The song will probably be finished, or the network just failed us.
         case restOfSong(Reason)
+        /// Adaptive buffer is off in Settings: iOS chooses, as in an app without this feature.
+        case systemDecides
 
         enum Reason { case listened, stalled }
     }
@@ -39,6 +41,9 @@ extension BufferPolicy.Target {
             // The song's full length always covers what's left of it. Not 0: that means
             // "the player decides", which on mobile data might be less than the whole song.
             return max(songDuration, BufferPolicy.earlyAhead)
+        case .systemDecides:
+            // Apple: "If set to 0, the player will choose an appropriate level of buffering" (E6).
+            return 0
         }
     }
 }

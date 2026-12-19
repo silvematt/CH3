@@ -7,10 +7,12 @@ struct LibraryView: View {
     @Environment(PlayerEngine.self) private var engine
     @Environment(ArtworkCache.self) private var artwork
     @Environment(Prefetcher.self) private var prefetcher
+    @Environment(AppSettings.self) private var settings
     @Environment(\.displayScale) private var displayScale
     /// The song whose Now Playing screen is open; nil while it's closed.
     @State private var nowPlaying: Track?
     @State private var showsPrefetchNote = false
+    @State private var showsSettings = false
 
     var body: some View {
         NavigationStack {
@@ -27,10 +29,11 @@ struct LibraryView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.background)
             .navigationTitle("Library")
-            // My design (Dec 18): when prefetching is off, a yellow icon top-right says so, and a tap
-            // says why. Yellow, not the orange accent: it's a warning, not a measurement.
+            // My design (Dec 18): when the network keeps prefetching off, a yellow icon says so, and a
+            // tap says why. Yellow, not the orange accent: it's a warning, not a measurement. Since
+            // Dec 19 it stands left of the gear, which keeps its place in the corner.
             .toolbar {
-                if prefetcher.pauseReason != nil {
+                if settings.showsNetworkWarning, prefetcher.pauseReason != nil {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { showsPrefetchNote = true } label: {
                             Image(systemName: "exclamationmark.triangle.fill")
@@ -39,6 +42,13 @@ struct LibraryView: View {
                         .accessibilityLabel("Prefetching off")
                         .accessibilityHint("Shows why")
                     }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showsSettings = true } label: {
+                        Image(systemName: "gearshape.fill")
+                            .foregroundStyle(Theme.primaryText)
+                    }
+                    .accessibilityLabel("Settings")
                 }
             }
             .alert("Prefetching off", isPresented: $showsPrefetchNote, presenting: prefetcher.pauseReason) { _ in
@@ -64,6 +74,13 @@ struct LibraryView: View {
             NowPlayingView(track: track)
                 .environment(engine)
                 .environment(artwork)
+                .environment(settings)
+        }
+        .sheet(isPresented: $showsSettings) {
+            SettingsView()
+                .environment(settings)
+                .environment(artwork)
+                .environment(catalog)
         }
     }
 
@@ -74,7 +91,7 @@ struct LibraryView: View {
                     TrackRow(
                         track: track,
                         playback: playback(of: track),
-                        prefetched: prefetcher.seconds[track.id],
+                        prefetched: settings.showsPrefetchBars ? prefetcher.seconds[track.id] : nil,
                         select: { select(track) }
                     )
                     // Narrower insets than the default, because each row now has its own inner
@@ -137,19 +154,19 @@ struct LibraryView: View {
     }
 
     // Orange: launch timing is part of the learning goal. It moves to the Lab once that exists.
+    // The numbers are optional (Settings › On screen).
     private var footer: some View {
         VStack(spacing: 4) {
             Text("\(catalog.tracks.count) songs")
                 .foregroundStyle(Theme.secondaryText)
-            Text(timingLine)
+            if settings.showsLibraryNumbers {
+                Group {
+                    Text(timingLine)
+                    Text(coversLine)
+                    Text(prefetchLine)
+                    if let prefetchTimes { Text(prefetchTimes) }
+                }
                 .foregroundStyle(Theme.accent)
-            Text(coversLine)
-                .foregroundStyle(Theme.accent)
-            Text(prefetchLine)
-                .foregroundStyle(Theme.accent)
-            if let prefetchTimes {
-                Text(prefetchTimes)
-                    .foregroundStyle(Theme.accent)
             }
             if catalog.isOffline {
                 Text("Offline: showing the saved list")
@@ -168,15 +185,14 @@ struct LibraryView: View {
     }
 
     private func prefetchNote(_ reason: Prefetcher.PauseReason) -> String {
-        let why = switch reason {
+        switch reason {
         case .noConnection:
-            "Prefetching was not performed because there's no internet connection."
+            "Prefetching was not performed because there's no internet connection. It starts again when you're back online."
         case .lowDataMode:
-            "Prefetching was not performed because Low Data Mode is on."
+            "Prefetching was not performed because Low Data Mode is on. It starts again when the network changes."
         case .mobileData:
-            "Prefetching was not performed because you're on mobile data or a hotspot, to save your data."
+            "Prefetching was not performed because you're on mobile data or a hotspot, to save your data. You can allow it in Settings."
         }
-        return why + " It starts again when the network changes."
     }
 
     /// Smart prefetching since launch: songs ready and the data they took, how many were then
@@ -354,5 +370,6 @@ private struct TrackRow: View {
         .environment(TrackCatalog())
         .environment(PlayerEngine())
         .environment(ArtworkCache())
-        .environment(Prefetcher(network: NetworkMonitor()))
+        .environment(Prefetcher(network: NetworkMonitor(), settings: AppSettings()))
+        .environment(AppSettings())
 }

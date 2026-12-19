@@ -10,6 +10,8 @@ import UIKit
 
 @main
 struct MyCH3AppApp: App {
+    // The switches in Settings, read by the screens and the services alike.
+    @State private var settings: AppSettings
     // Created once here and shared through the environment, so every screen
     // (Library, mini-player, Now Playing, Lab) talks to the same player.
     @State private var engine: PlayerEngine
@@ -31,11 +33,13 @@ struct MyCH3AppApp: App {
     @State private var showsIntro = true
 
     init() {
+        let settings = AppSettings()
         let network = NetworkMonitor()
-        let prefetcher = Prefetcher(network: network)
+        let prefetcher = Prefetcher(network: network, settings: settings)
+        _settings = State(initialValue: settings)
         _network = State(initialValue: network)
         _prefetcher = State(initialValue: prefetcher)
-        _engine = State(initialValue: PlayerEngine(prefetcher: prefetcher))
+        _engine = State(initialValue: PlayerEngine(prefetcher: prefetcher, settings: settings))
     }
 
     var body: some Scene {
@@ -47,6 +51,7 @@ struct MyCH3AppApp: App {
                     .environment(engine)
                     .environment(artwork)
                     .environment(prefetcher)
+                    .environment(settings)
                     // Saved covers follow the song list: when an album leaves it, or a cover's
                     // picture changes (new fingerprint), the old file is deleted from the phone.
                     .onChange(of: catalog.tracks, initial: true) { _, tracks in
@@ -58,11 +63,14 @@ struct MyCH3AppApp: App {
                     // sleeps normally and the music goes on in the background.
                     // Chosen on purpose (Dec 16) against Apple's default advice: "Most apps should let
                     // the system turn off the screen when the idle timer elapses. This includes audio apps."
+                    // Settings can switch it off.
                     // Switched off explicitly, because Apple doesn't document what happens to the
                     // setting when an app leaves the screen.
-                    .onChange(of: scenePhase, initial: true) { _, phase in
-                        UIApplication.shared.isIdleTimerDisabled = (phase == .active)
+                    .onChange(of: scenePhase == .active && settings.keepsScreenOn, initial: true) { _, staysOn in
+                        UIApplication.shared.isIdleTimerDisabled = staysOn
                     }
+                    // While a song plays the engine re-reads this switch by itself; paused, it doesn't.
+                    .onChange(of: settings.adaptiveBuffer) { engine.updateBufferTarget() }
                     // Before anything can play, so the first song already reaches the Lock Screen.
                     .onAppear {
                         nowPlaying.start(engine: engine, artwork: artwork)
