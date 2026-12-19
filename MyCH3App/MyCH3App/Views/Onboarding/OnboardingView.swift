@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Three screens shown once, after the first launch's intro (Dec 19): what the app is, what it
-/// shows while streaming, and where the algorithms are configured. Short and skippable, as Apple asks:
+/// shows while streaming, and how algorithms are developed and tested. Short and skippable, as Apple asks:
 /// "fast, fun, and optional" (E17). About can show it again.
 struct OnboardingView: View {
     /// Called by Skip and by the last screen's button.
@@ -22,7 +22,7 @@ struct OnboardingView: View {
                     TabView(selection: $page) {
                         OnboardingPage(
                             title: "Stream Lab",
-                            text: "A music player for developing and measuring audio streaming algorithms."
+                            text: "An open-source music player for developing and measuring audio streaming algorithms."
                         ) { mark(on: screen) }
                         .tag(0)
                         OnboardingPage(
@@ -31,8 +31,8 @@ struct OnboardingView: View {
                         ) { PlayerDemo(track: demoTrack, isActive: page == 1) }
                         .tag(1)
                         OnboardingPage(
-                            title: "Configure the algorithms",
-                            text: "Develop streaming algorithms, then test them and measure the results here. Turn each one on or off in Settings."
+                            title: "Develop and test",
+                            text: "Build your own streaming algorithms, then measure the results here. Turn each one on or off in Settings."
                         ) { SettingsDemo(isActive: page == 2) }
                         .tag(2)
                     }
