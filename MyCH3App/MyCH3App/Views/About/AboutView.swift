@@ -5,6 +5,7 @@ import SwiftUI
 /// screen. CC0 asks for no credit; the artist gets one anyway.
 struct AboutView: View {
     @Environment(TrackCatalog.self) private var catalog
+    @State private var showsOnboarding = false
 
     private struct Album: Identifiable {
         let name: String
@@ -20,6 +21,8 @@ struct AboutView: View {
             Section {
                 Text("Stream Lab is a music player for developing and measuring audio streaming algorithms.")
                 LabeledContent("Version", value: version)
+                Button("Show introduction") { showsOnboarding = true }
+                    .foregroundStyle(Theme.primaryText)
             }
             Section {
                 ForEach(albums) { album in
@@ -35,6 +38,9 @@ struct AboutView: View {
             } footer: {
                 Text("Thank you to the artists for sharing their music.\nTap an album to open its page.")
             }
+        }
+        .fullScreenCover(isPresented: $showsOnboarding) {
+            OnboardingView { showsOnboarding = false }
         }
     }
 

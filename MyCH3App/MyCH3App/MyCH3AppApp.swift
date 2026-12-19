@@ -31,6 +31,8 @@ struct MyCH3AppApp: App {
     // App state lives as long as the app's process, so the intro plays on a cold launch
     // and not when the app comes back from the background.
     @State private var showsIntro = true
+    // Not one of AppSettings' switches, so "Reset all settings" doesn't bring the onboarding back.
+    @AppStorage("hasSeenOnboarding") private var hasSeenOnboarding = false
 
     init() {
         let settings = AppSettings()
@@ -76,6 +78,18 @@ struct MyCH3AppApp: App {
                         nowPlaying.start(engine: engine, artwork: artwork)
                         audioSession.start(engine: engine)
                     }
+                    // Covered by the onboarding: VoiceOver mustn't reach the list behind it.
+                    .accessibilityHidden(!hasSeenOnboarding)
+
+                // Once, between the first launch's intro and the Library, which loads underneath.
+                if !hasSeenOnboarding {
+                    OnboardingView {
+                        withAnimation(.easeInOut(duration: 0.4)) { hasSeenOnboarding = true }
+                    }
+                    .environment(catalog)
+                    .environment(artwork)
+                    .transition(.opacity)
+                }
 
                 // On top of the app, which is already loading underneath while it plays.
                 if showsIntro {

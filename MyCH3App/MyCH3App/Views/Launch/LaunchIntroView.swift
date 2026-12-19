@@ -29,14 +29,8 @@ struct LaunchIntroView: View {
     var body: some View {
         ZStack {
             Color(hex: IconMark.background)
-            ZStack {
-                MarkPart(kind: .triangle).fill(Color(hex: IconMark.orange))
-                MarkPart(kind: .track).fill(Color(hex: IconMark.track))
-                MarkPart(kind: .bar, position: bufferedEnd).fill(Color(hex: IconMark.buffered))
-                MarkPart(kind: .bar, position: playedEnd).fill(Color(hex: IconMark.played))
-                MarkPart(kind: .knob, position: playedEnd).fill(Color(hex: IconMark.played))
-            }
-            .frame(width: IconMark.pointSize, height: IconMark.pointSize)
+            IconMarkView(bufferedEnd: bufferedEnd, playedEnd: playedEnd)
+                .frame(width: IconMark.pointSize, height: IconMark.pointSize)
         }
         // iOS centres the launch image on the whole screen, not inside the safe area, so the
         // intro must too, or the mark would jump by the height of the status bar.
@@ -64,6 +58,22 @@ struct LaunchIntroView: View {
         withAnimation(.easeIn(duration: Self.fadeDuration)) { opacity = 0 }
         try? await Task.sleep(for: .seconds(Self.fadeDuration))
         onFinished()
+    }
+}
+
+/// The icon's mark with its bar filled up to the two given places. Also on the first onboarding screen.
+struct IconMarkView: View {
+    var bufferedEnd: CGFloat
+    var playedEnd: CGFloat
+
+    var body: some View {
+        ZStack {
+            MarkPart(kind: .triangle).fill(Color(hex: IconMark.orange))
+            MarkPart(kind: .track).fill(Color(hex: IconMark.track))
+            MarkPart(kind: .bar, position: bufferedEnd).fill(Color(hex: IconMark.buffered))
+            MarkPart(kind: .bar, position: playedEnd).fill(Color(hex: IconMark.played))
+            MarkPart(kind: .knob, position: playedEnd).fill(Color(hex: IconMark.played))
+        }
     }
 }
 

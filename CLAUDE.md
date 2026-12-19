@@ -50,14 +50,15 @@ This project is for learning, so explain things as you build. I need to understa
 
 ## What we're building
 
-The app has three main screens, matching the Challenge Response collage, plus Settings. The collage shows a Tiziano Ferro song only as a visual example. The real app streams royalty-free tracks that I host myself.
+The app has three main screens, matching the Challenge Response collage, plus Settings and an onboarding. The collage shows a Tiziano Ferro song only as a visual example. The real app streams royalty-free tracks that I host myself.
 
 | Screen | What it shows | Inspired by |
 | --- | --- | --- |
 | Library + mini-player | Track list with artwork, title, artist. A mini-player stays above the tab bar on every screen: artwork, title, play/pause, and a thin line under it showing played and buffered audio. Tapping it opens Now Playing; tapping a new song only plays it, without leaving the list, and tapping the loaded song again opens Now Playing (decided Dec 16). The loaded song's row has no play/pause button and shows an orange `waveform` symbol whose bars light up in turn while it plays, instead of a speaker, which could be read as a mute button (decided Dec 17). | Spotify library and player bar, Apple Music mini-player |
 | Now Playing | Large artwork, title, artist, a quality badge with the live bitrate, a scrubber with three layers (played, buffered, not loaded), playback controls, a status line such as "Buffered 24 s ahead · Wi-Fi". Hidden (decided Dec 18): a double tap on the cover (five taps at first, two since Dec 18) turns it into a 3D record sleeve you can spin with a finger, the album's cover on the front and a back drawn by the app (album, track list, licence, credit); it opens with a lift, a glow in the cover's colours and one spin, a flick keeps it spinning until a scroll view's friction stops it (E12); a ✕ closes it, and so does a new song (skip, previous or the song ending), which puts the flat cover back | Spotify controls and progress bar, Apple Music quality badge |
 | Playback Lab | Live metrics: tap-to-sound time, stalls, current bitrate, buffered seconds, buffer target, data used, MB prefetched and prefetch hit rate. A bitrate-over-time chart only if there's time | New: my learning goal |
-| Settings (decided Dec 19) | Opened by a gear in the Library's top-right corner; the yellow network warning stands to its left. One page per feature: **Prefetching** (enable, show bars, show network warning, prefetch on mobile data), **Adaptive buffer** (on/off; off means iOS decides), **On screen** (live measurements, quality badge, the Library's loading numbers), **Storage** (size of saved covers, clear them), **General** (keep screen on; the intro always plays, so it has no switch), **About** (what the app is for, in one sentence, version, music credits), and "Reset all settings". Everything is on by default except the prefetching bars and "Prefetch on mobile data" (E16) | iOS's own Settings |
+| Onboarding (decided Dec 19) | Three screens, shown once after the first launch's intro, with Skip; Settings › About › "Show introduction" opens them again (E17, E18). 1: what the app is, with the icon's mark exactly where the intro leaves it. 2: streaming and its measurements, with a small Now Playing following `BufferPolicy`'s own rules, six times faster. 3: developing, testing and configuring the algorithms, with the two switches and tap-to-sound going from 59 to 653 ms (simulator numbers from Dec 18; swap in the iPhone's after Experiment 1). Background: one orange glow from the bottom, breathing slowly (7 s) and never moving; drifting lights and a glow that rose with each swipe were tried and dropped as distracting | Apple's onboarding guidelines |
+| Settings (decided Dec 19) | Opened by a gear in the Library's top-right corner; the yellow network warning stands to its left. One page per feature: **Prefetching** (enable, show bars, show network warning, prefetch on mobile data), **Adaptive buffer** (on/off; off means iOS decides), **On screen** (live measurements, quality badge, the Library's loading numbers), **Storage** (size of saved covers, clear them), **General** (keep screen on; the intro always plays, so it has no switch), **About** (what the app is for, in one sentence, version, "Show introduction", music credits), and "Reset all settings". Everything is on by default except the prefetching bars and "Prefetch on mobile data" (E16) | iOS's own Settings |
 
 **Must have by Dec 21**
 
@@ -98,7 +99,7 @@ Use a dark, music-app look with your own branding, and keep orange for the parts
 | Primary text | `#FFFFFF` | Titles, played part of the scrubber |
 | Secondary text | `#B3B3B3` | Artists, labels |
 | Buffered | `#9A9A9A` | Buffered part of the scrubber and mini-player line |
-| Accent | `#FFA24C` | Learning-goal parts: quality badge, buffer label, Lab numbers. One exception (decided Dec 16): the outline around the playing song in the Library, its title and its waveform icon (Dec 17). Also the switches in Settings (Dec 19), because iOS's default green looks like another music app's on a dark screen |
+| Accent | `#FFA24C` | Learning-goal parts: quality badge, buffer label, Lab numbers. One exception (decided Dec 16): the outline around the playing song in the Library, its title and its waveform icon (Dec 17). Also the switches in Settings (Dec 19), because iOS's default green looks like another music app's on a dark screen, and the onboarding's glow (Dec 19), which is the icon's colour |
 
 - Use the system font (SF Pro) and SF Symbols for every icon.
 - Borrow these patterns: a bottom mini-player that persists across tabs, a full-screen Now Playing with large artwork and a chevron to dismiss, pill-shaped filter chips, and big round play/pause.
@@ -231,6 +232,9 @@ MyCH3App/MyCH3App/
   Views/About/AboutView.swift       // version and music credits, inside Settings
   Views/Launch/IconMark.swift       // the icon's shapes, shared with the launch image script
   Views/Launch/LaunchIntroView.swift
+  Views/Onboarding/OnboardingView.swift   // the three screens, Skip, dots and button
+  Views/Onboarding/OnboardingDemos.swift  // the small player and the switches they show
+  Views/Onboarding/GlowBackground.swift
 scripts/make_hls.sh
 scripts/make_launch_image.swift
 scripts/build_library.swift
@@ -531,6 +535,20 @@ Every design decision rests on sources I can cite. Each entry: the source, what 
 - *Used for:* the Settings screen.
 - *Strength:* official guidance; it gives no number for "too many".
 
+**E17 · What Apple says about onboarding.** Apple Human Interface Guidelines, [Onboarding](https://developer.apple.com/design/human-interface-guidelines/onboarding) (read Dec 19).
+
+- *What it says:* "Ideally, people can understand your app or game simply by experiencing it, but if onboarding is necessary, design a flow that's fast, fun, and optional." "if you try to teach too much, people can feel overwhelmed and may be less likely to remember what they learned." If people can skip it, "don't present it again on subsequent launches, but make sure it's easy for people to find if they want to view it later. For example, you could make the tutorial available in a help, account, or settings area".
+- *What I concluded:* three short screens with Skip, shown once, and available again from About.
+- *Used for:* the onboarding.
+- *Strength:* official guidance; it gives no number of screens.
+
+**E18 · Tutorials don't make people better at using an app.** Nielsen Norman Group, ["Mobile Tutorials: Wasted Effort or Efficiency Boost?"](https://www.nngroup.com/articles/mobile-tutorials/), March 2020: 70 people, four iOS apps, half read the tutorial and half skipped it.
+
+- *What it says:* success was 91% for readers and 94% for skippers, not a significant difference (p = 0.443); readers rated the tasks harder (4.92 against 5.49 on a 1 to 7 scale, p = 0.047).
+- *What I concluded:* the onboarding says what the app is for and doesn't try to teach every control; more screens would likely hurt.
+- *Used for:* keeping it to three screens.
+- *Strength:* a controlled test, but with only four apps. I read the numbers in a search summary, not the full article.
+
 **Model · How much each buffer strategy should waste.** My calculation from E1, in `scripts/waste_model.swift` (run it with `swift scripts/waste_model.swift`).
 
 - *Assumptions:* a 3.5-minute song; skips after 30 s spread evenly over the rest of the song; the buffer fills instantly (fast network); E1's 2014 skip numbers.
@@ -582,6 +600,8 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 - [ ] Run experiments 1 to 3; fill in `LEARNING_LOG.md`
 - [x] Lock Screen controls, remote commands, interruptions, route changes (Dec 18: `NowPlayingController` and `AudioSessionController`; checked in the simulator with fake calls and headphone events; the real Lock Screen, Control Center, Dynamic Island and calls to check on the iPhone)
 - [x] Settings, opened by a gear in the Library, with a page per feature, and the About screen with the music credits (Dec 19; every switch checked live and after a relaunch in the simulator; approved the same day)
+- [x] Onboarding: three screens, once, after the intro (Dec 19; checked in the simulator on a normal iPhone and an iPhone SE, and tried on my iPhone)
+- [ ] Onboarding: replace the example 59 and 653 ms with my iPhone's medians after Experiment 1
 - [ ] VoiceOver labels, Dynamic Type, error and retry states
 - [x] Launch screen that matches the app (no white flash) and a 1.2 s intro on every cold launch (side quest, Dec 16; may move to onboarding later)
 - [x] Hidden 3D record sleeve: a double tap on Now Playing's cover (five taps at first), RealityKit (SceneKit is deprecated since iOS 26), iOS 18+; the back is drawn from the song list, since no album came with back artwork; `tracks.json` gained each song's album; opening with a lift, a glow and one spin, and momentum with a scroll view's friction (E12) (side quest, Dec 18). Extras (the record peeking out, pinch to zoom) to decide later

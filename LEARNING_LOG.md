@@ -196,3 +196,10 @@
 - Simulator: with prefetching off, 12 waiting players went to 0 and the next song took 1,034 ms from tap to sound, not prefetched; back on, 11 songs were ready within 6 s. The player's own target read 20 s with the adaptive buffer on and 0 with it off, also while paused. Fake mobile data was refused by default and accepted with the switch on; Low Data Mode was refused either way. After a relaunch every switch was as I'd left it; "Reset all settings" put them all back. A switch for the intro was built and removed the same day: I always want it to play.
 - A colour set on a whole list also overrides iOS's own styles: the footers came out white instead of grey and "Clear" and "Reset" lost their red, until I set colours only where needed.
 - Now Playing now says how much was prefetched at the tap: "prefetched", "partly prefetched" or "not prefetched". Simulator with a local server slowed to about 20 KB/s: a full bar took 54 ms from tap to sound; a bar with 0.9 s of its 6 s took 4,847 ms; a song with nothing loaded still had no sound after 6 s. One run each, so it shows the labels work, not how much a half-filled bar helps.
+
+## 2026-12-19 · Onboarding: three screens and one calm light
+
+- Three screens, once, skippable: Apple asks for "fast, fun, and optional" (E17), and in a test of four apps people who read a tutorial did no better than people who skipped it (E18). `@AppStorage` remembers that it was seen: the same small store as Settings, read straight from a view.
+- The play icon on the first screen stands exactly where the intro leaves it, so the intro fades and the icon stays. The Library loads underneath the whole time.
+- The small player on screen 2 asks the real `BufferPolicy` for its target, so it switches from "20 s ahead" to "whole song" at 0:30, like the app.
+- The background took four tries: three drifting lights, one light that rose with each swipe, a still one, and the final one, which stays in place and only breathes (7 s a breath). Movement next to text pulls the eye away from it. The accent orange, dimmed on dark grey, looks brown; a deeper orange towards the edge keeps it orange.
