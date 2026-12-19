@@ -7,7 +7,11 @@ struct PlayerDemo: View {
     let track: Track
     let isActive: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var startedAt = Date.now
+    /// When the song started, while the page is in view; nil before that and while it's away.
+    @State private var startedAt: Date?
+    /// Seconds already shown when the page went away: it picks up from there, because a restart
+    /// halfway through a swipe would be seen as a jump.
+    @State private var shown = 0.0
 
     private static let speed = 6.0
     /// How much of the song plays before it starts again.
@@ -15,11 +19,16 @@ struct PlayerDemo: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 0.1, paused: !isActive || reduceMotion)) { context in
-            let clock = max(0, context.date.timeIntervalSince(startedAt)) * Self.speed
+            let clock = (shown + (startedAt.map { max(0, context.date.timeIntervalSince($0)) } ?? 0)) * Self.speed
             player(at: reduceMotion ? 45 : clock.truncatingRemainder(dividingBy: length))
         }
         .onChange(of: isActive, initial: true) { _, active in
-            if active { startedAt = .now }
+            if active {
+                startedAt = .now
+            } else if let start = startedAt {
+                shown += max(0, Date.now.timeIntervalSince(start))
+                startedAt = nil
+            }
         }
     }
 
@@ -110,9 +119,9 @@ struct SettingsDemo: View {
         }
         .dynamicTypeSize(.large)
         .frame(maxWidth: 320)
-        // Restarted each time the page comes into view; with Reduce Motion nothing flips.
+        // Flips only while the page is in view, and stays as it is when it leaves, so nothing jumps
+        // during a swipe. With Reduce Motion nothing flips.
         .task(id: isActive) {
-            prefetching = true
             guard isActive, !reduceMotion else { return }
             while true {
                 do { try await Task.sleep(for: .seconds(2)) } catch { return }

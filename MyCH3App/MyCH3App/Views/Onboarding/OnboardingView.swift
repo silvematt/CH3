@@ -8,38 +8,38 @@ struct OnboardingView: View {
     var onFinished: () -> Void
 
     @Environment(TrackCatalog.self) private var catalog
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var page = 0
 
     private static let pageCount = 3
     private var isLast: Bool { page == Self.pageCount - 1 }
 
     var body: some View {
-        ZStack {
-            GlowBackground()
-            mark
-            VStack(spacing: 0) {
-                skipButton
-                TabView(selection: $page) {
-                    OnboardingPage(
-                        title: "Stream Lab",
-                        text: "A music player for developing and measuring audio streaming algorithms."
-                    ) { Color.clear } // the mark stands behind this page
-                    .tag(0)
-                    OnboardingPage(
-                        title: "Stream and measure",
-                        text: "While a song plays, see how it streams: time from tap to sound, seconds buffered, data and quality."
-                    ) { PlayerDemo(track: demoTrack, isActive: page == 1) }
-                    .tag(1)
-                    OnboardingPage(
-                        title: "Configure the algorithms",
-                        text: "Develop streaming algorithms, then test them and measure the results here. Turn each one on or off in Settings."
-                    ) { SettingsDemo(isActive: page == 2) }
-                    .tag(2)
+        GeometryReader { screen in
+            ZStack {
+                GlowBackground()
+                VStack(spacing: 0) {
+                    skipButton
+                    TabView(selection: $page) {
+                        OnboardingPage(
+                            title: "Stream Lab",
+                            text: "A music player for developing and measuring audio streaming algorithms."
+                        ) { mark(on: screen) }
+                        .tag(0)
+                        OnboardingPage(
+                            title: "Stream and measure",
+                            text: "While a song plays, see how it streams: time from tap to sound, seconds buffered, data and quality."
+                        ) { PlayerDemo(track: demoTrack, isActive: page == 1) }
+                        .tag(1)
+                        OnboardingPage(
+                            title: "Configure the algorithms",
+                            text: "Develop streaming algorithms, then test them and measure the results here. Turn each one on or off in Settings."
+                        ) { SettingsDemo(isActive: page == 2) }
+                        .tag(2)
+                    }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    dots
+                    continueButton
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                dots
-                continueButton
             }
         }
     }
@@ -49,17 +49,18 @@ struct OnboardingView: View {
         catalog.tracks.first { $0.durationSeconds > 150 } ?? .sample
     }
 
-    /// The icon's mark, in the very place and state the intro leaves it, so the intro fades and the
-    /// mark stays. It belongs to the first page only.
-    private var mark: some View {
-        IconMarkView(bufferedEnd: IconMark.fullBufferedEnd, playedEnd: IconMark.fullPlayedEnd)
-            .frame(width: IconMark.pointSize, height: IconMark.pointSize)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .ignoresSafeArea()
-            .opacity(page == 0 ? 1 : 0)
-            .scaleEffect(page == 0 || reduceMotion ? 1 : 0.8)
-            .animation(.easeInOut(duration: 0.35), value: page)
-            .accessibilityHidden(true)
+    /// The icon's mark, in the very place and state the intro leaves it: the middle of the whole screen,
+    /// safe areas included. So the intro fades and the mark stays. It's part of the first page and leaves
+    /// with it: on a fixed layer behind the pages it overlapped the second one during the swipe (Dec 19).
+    private func mark(on screen: GeometryProxy) -> some View {
+        let insets = screen.safeAreaInsets
+        let middle = screen.frame(in: .global).minY - insets.top
+            + (insets.top + screen.size.height + insets.bottom) / 2
+        return GeometryReader { area in
+            IconMarkView(bufferedEnd: IconMark.fullBufferedEnd, playedEnd: IconMark.fullPlayedEnd)
+                .frame(width: IconMark.pointSize, height: IconMark.pointSize)
+                .position(x: area.size.width / 2, y: middle - area.frame(in: .global).minY)
+        }
     }
 
     private var skipButton: some View {
@@ -95,6 +96,8 @@ struct OnboardingView: View {
             if isLast { onFinished() } else { withAnimation { page += 1 } }
         } label: {
             Text(isLast ? "Get started" : "Continue")
+                // Switches at once: cross-faded, the two texts were readable on top of each other.
+                .transaction { $0.animation = nil }
                 .font(.headline)
                 .foregroundStyle(.black)
                 .frame(maxWidth: .infinity, minHeight: 52)
