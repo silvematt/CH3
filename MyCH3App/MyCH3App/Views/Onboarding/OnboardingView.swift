@@ -27,7 +27,7 @@ struct OnboardingView: View {
                         .tag(0)
                         OnboardingPage(
                             title: "Stream and measure",
-                            text: "While a song plays, see how it streams: time from tap to sound, seconds buffered, data and quality."
+                            text: "While a song plays, see how it streams: time from tap to sound, seconds buffered, data downloaded and quality."
                         ) { PlayerDemo(track: demoTrack, isActive: page == 1) }
                         .tag(1)
                         OnboardingPage(
