@@ -161,6 +161,7 @@ struct LibraryView: View {
                 .foregroundStyle(Theme.secondaryText)
             if settings.showsLibraryNumbers {
                 Group {
+                    if catalog.startedWithSavedList { Text("Saved list shown at once") }
                     Text(timingLine)
                     Text(coversLine)
                     Text(prefetchLine)
@@ -219,18 +220,12 @@ struct LibraryView: View {
         var parts: [String] = []
         // With a saved list, GitHub usually answers "unchanged"; without one, it sends the whole list.
         if catalog.startedWithSavedList {
-            parts.append("Saved list shown at once")
-            parts.append(catalog.checkTime.map { "checked GitHub in \(seconds($0))" } ?? "checking GitHub…")
+            parts.append(catalog.checkTime.map { "Checked GitHub in \(milliseconds($0)) ms" } ?? "Checking GitHub…")
         } else {
-            parts.append(catalog.checkTime.map { "list downloaded in \(seconds($0))" } ?? "downloading list…")
+            parts.append(catalog.checkTime.map { "List downloaded in \(milliseconds($0)) ms" } ?? "Downloading list…")
         }
-        if let intro = catalog.introEndTime { parts.append("intro ended at \(seconds(intro))") }
+        if let intro = catalog.introEndTime { parts.append("intro ended at \(milliseconds(intro)) ms") }
         return parts.joined(separator: " · ")
-    }
-
-    private func seconds(_ duration: Duration) -> String {
-        let (whole, fraction) = duration.components
-        return String(format: "%.2f s", Double(whole) + Double(fraction) / 1e18)
     }
 
     private func failed(_ message: String) -> some View {
