@@ -4,14 +4,14 @@ import Observation
 /// Every switch in Settings (Dec 19). One shared object: the screens read it to decide what to show,
 /// and the services to decide what to do, so a switch works the moment it's flipped.
 ///
-/// Each default is what the app did before it had settings: Apple asks for "default settings that give
+/// The defaults suit someone who never opens Settings: Apple asks for "default settings that give
 /// the best experience to the largest number of people" (E16).
 @MainActor
 @Observable
 final class AppSettings {
     // Prefetching
     var prefetching = true { didSet { save(prefetching, as: .prefetching) } }
-    var showsPrefetchBars = true { didSet { save(showsPrefetchBars, as: .showsPrefetchBars) } }
+    var showsPrefetchBars = false { didSet { save(showsPrefetchBars, as: .showsPrefetchBars) } }
     var showsNetworkWarning = true { didSet { save(showsNetworkWarning, as: .showsNetworkWarning) } }
     var prefetchesOnMobileData = false { didSet { save(prefetchesOnMobileData, as: .prefetchesOnMobileData) } }
     // Adaptive buffer
@@ -29,8 +29,15 @@ final class AppSettings {
         case showsPlaybackStats, showsQualityBadge, showsLibraryNumbers
         case keepsScreenOn
 
-        /// The only default that's off: data that costs money, spent on songs mostly never played.
-        var defaultValue: Bool { self != .prefetchesOnMobileData }
+        var defaultValue: Bool {
+            switch self {
+            // The bars show how prefetching works, which matters in a demo, not for listening (Dec 19).
+            case .showsPrefetchBars: false
+            // Data that costs money, spent on songs mostly never played.
+            case .prefetchesOnMobileData: false
+            default: true
+            }
+        }
     }
 
     @ObservationIgnored private let store = UserDefaults.standard
