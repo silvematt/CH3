@@ -657,7 +657,7 @@ Settled on Dec 15:
 
 - [x] App name and bundle ID: keep the Xcode project `MyCH3App` and bundle ID `com.MATTIASILVESTRO.MYCH3App`; no rename
 - [x] Team: keep the project's current team (`RY8D6J85ZL`); don't change signing
-- [x] GitHub: code in the private repo `silvematt/CH3`; audio in the public repo `silvematt/academy-music-cdn`
+- [x] GitHub: code in the repo `silvematt/CH3`, public and open source under the MIT licence since Dec 19 (private before); audio in the public repo `silvematt/academy-music-cdn`
 - [x] Tracks: 60 songs from nine HoliznaCC0 albums (CC0 1.0); September removed (Dec 16)
 - [x] Minimum iOS: iOS 17 (my iPhone 17 runs iOS 27.0.1)
 - [x] Search: not now; the tabs are Library and Lab
