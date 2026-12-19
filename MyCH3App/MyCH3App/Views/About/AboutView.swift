@@ -16,11 +16,24 @@ struct AboutView: View {
         var id: String { name + artist }
     }
 
+    private static let sourceCode = URL(string: "https://github.com/silvematt/StreamLab")!
+
     var body: some View {
         SettingsPage(title: "About") {
             Section {
                 Text("Stream Lab is an open-source music player for developing and measuring audio streaming algorithms.")
                 LabeledContent("Version", value: version)
+                // A quiet row like the version above it: the introduction stays the page's only button.
+                Link(destination: Self.sourceCode) {
+                    LabeledContent {
+                        Text("GitHub \(Image(systemName: "arrow.up.right"))")
+                            .foregroundStyle(Theme.secondaryText)
+                    } label: {
+                        Text("Source code").foregroundStyle(Theme.primaryText) // a link would turn it orange
+                    }
+                }
+                .accessibilityLabel("Source code on GitHub")
+                .accessibilityHint("Opens the project's page in the browser")
             }
             // In its own box and in colour: in white, among the rows of text, it didn't read as a button.
             Section {
