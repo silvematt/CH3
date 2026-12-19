@@ -12,7 +12,7 @@ struct PrefetchingSettings: View {
             Section {
                 Toggle("Enable prefetching", isOn: $settings.prefetching)
             } footer: {
-                Text("Loads the first seconds of the songs on screen, so a tap plays almost at once.")
+                Text("Loads the first seconds of the songs visible on screen, so that playback starts sooner after a tap.")
             }
             Section {
                 Toggle("Show prefetching bars", isOn: $settings.showsPrefetchBars)
@@ -41,8 +41,8 @@ struct BufferSettings: View {
                 Toggle("Enable adaptive buffer", isOn: $settings.adaptiveBuffer)
             } footer: {
                 Text("""
-                On: the app loads \(Int(BufferPolicy.earlyAhead)) seconds ahead at first, so a skipped song wastes little data. After \
-                \(Int(BufferPolicy.skipWindow)) seconds of listening, or if the music stalls, it loads the rest of the song.
+                On: loads \(Int(BufferPolicy.earlyAhead)) seconds ahead at first, so that less data is wasted when a song is skipped. \
+                The rest loads after \(Int(BufferPolicy.skipWindow)) seconds of listening, or earlier if playback stalls.
 
                 Off: iOS decides how much to load.
                 """)
@@ -58,7 +58,7 @@ struct OnScreenSettings: View {
         @Bindable var settings = settings
         SettingsPage(title: "On screen") {
             Section("Now Playing") {
-                Toggle("Playback stats", isOn: $settings.showsPlaybackStats)
+                Toggle("Live measurements", isOn: $settings.showsPlaybackStats)
                 Toggle("Quality badge", isOn: $settings.showsQualityBadge)
             }
             Section {
@@ -66,7 +66,7 @@ struct OnScreenSettings: View {
             } header: {
                 Text("Library")
             } footer: {
-                Text("The orange lines under the last song: how the list, the covers and the prefetched songs loaded.")
+                Text("Loading measurements for the song list, covers and prefetching, shown below the last song.")
             }
         }
     }

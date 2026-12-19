@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The app's version and the music credits. Everything comes from the song list, so a new album
-/// gets its credit without touching this screen. CC0 asks for no credit; the artist gets one anyway.
+/// What the app is for (the same words as on TestFlight), its version and the music credits. The
+/// credits come from the song list, so a new album gets its own without touching this screen. CC0 asks for no credit; the artist gets one anyway.
 struct AboutView: View {
     @Environment(TrackCatalog.self) private var catalog
 
@@ -17,7 +17,11 @@ struct AboutView: View {
     var body: some View {
         SettingsPage(title: "About") {
             Section {
-                LabeledContent("Stream Lab", value: version)
+                Text("""
+                Stream Lab is a music player for developing and measuring audio streaming algorithms. It is a \
+                technical project rather than an everyday music app, and the included songs serve as sample material.
+                """)
+                LabeledContent("Version", value: version)
             }
             Section {
                 ForEach(albums) { album in
@@ -31,7 +35,7 @@ struct AboutView: View {
             } header: {
                 Text("Music")
             } footer: {
-                Text("Thank you to the artists for sharing their music. Tap an album to open its page.")
+                Text("Tap an album to open its page.")
             }
         }
     }
