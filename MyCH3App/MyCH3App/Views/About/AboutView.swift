@@ -21,8 +21,13 @@ struct AboutView: View {
             Section {
                 Text("Stream Lab is a music player for developing and measuring audio streaming algorithms.")
                 LabeledContent("Version", value: version)
-                Button("Show introduction") { showsOnboarding = true }
-                    .foregroundStyle(Theme.primaryText)
+            }
+            // In its own box and in colour: in white, among the rows of text, it didn't read as a button.
+            Section {
+                Button { showsOnboarding = true } label: {
+                    Label("Show introduction", systemImage: "play.circle.fill")
+                        .foregroundStyle(Theme.accent)
+                }
             }
             Section {
                 ForEach(albums) { album in
