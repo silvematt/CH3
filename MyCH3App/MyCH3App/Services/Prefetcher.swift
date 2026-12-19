@@ -36,6 +36,12 @@ final class Prefetcher {
         case mobileData
     }
 
+    /// How much of a song's first 6 s was on the phone when it was tapped (Dec 19). A half-loaded song
+    /// had a head start, so counting it as not prefetched would make that group look faster.
+    enum HeadStart {
+        case full, partial, none
+    }
+
     // MARK: What the Library shows
 
     /// The network's reason for no prefetching, behind the yellow icon; nil when there's none, and
@@ -119,17 +125,17 @@ final class Prefetcher {
     // MARK: What the engine asks
 
     /// Called for every new song the engine plays. If the song has a waiting player, the engine
-    /// gets that player, with what it downloaded; `isReady` is true when the first 6 s were in.
-    func handOver(_ track: Track) -> (player: AVQueuePlayer, isReady: Bool)? {
+    /// gets that player, with what it downloaded.
+    func handOver(_ track: Track) -> (player: AVQueuePlayer, headStart: HeadStart)? {
         current = track.id
         // The song played before may now be prefetched again, if its row is on screen.
         defer { startWhenSettled() }
         guard let song = waiting.removeValue(forKey: track.id) else { return nil }
         song.observations.forEach { $0.invalidate() }
         releasedBytes += songBytes.removeValue(forKey: track.id) ?? 0
-        seconds[track.id] = nil
+        let loaded = seconds.removeValue(forKey: track.id) ?? 0
         if song.isReady { hits += 1 }
-        return (song.player, song.isReady)
+        return (song.player, song.isReady ? .full : loaded > 0 ? .partial : .none)
     }
 
     // MARK: The network rule and the switches

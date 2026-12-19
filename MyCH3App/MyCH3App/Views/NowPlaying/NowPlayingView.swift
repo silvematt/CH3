@@ -184,7 +184,8 @@ struct NowPlayingView: View {
                     // keeps its place while there's no number yet, so the screen doesn't jump when it appears.
                     // Verbatim: a plain Text formats the number for the phone's region, and showed
                     // "1.078 ms" in the simulator (Dec 18).
-                    Text(verbatim: "Tap to sound \(tapToSoundMilliseconds ?? 0) ms" + (engine.startedFromPrefetch ? " · prefetched" : ""))
+                    // Always says how much was prefetched (Dec 19), so the cases can be compared at a glance.
+                    Text(verbatim: "Tap to sound \(tapToSoundMilliseconds ?? 0) ms" + " · \(headStartLabel)")
                         .opacity(tapToSoundMilliseconds == nil ? 0 : 1)
                         .accessibilityHidden(tapToSoundMilliseconds == nil)
                 }
@@ -198,6 +199,14 @@ struct NowPlayingView: View {
     /// Whole milliseconds, with no thousands separator: "1.234 ms" would read as one and a bit.
     private var tapToSoundMilliseconds: Int? {
         engine.tapToSound.map { Int(($0 / .milliseconds(1)).rounded()) }
+    }
+
+    private var headStartLabel: String {
+        switch engine.headStart {
+        case .full: "prefetched"
+        case .partial: "partly prefetched"
+        case .none: "not prefetched"
+        }
     }
 
     private var bufferTargetLabel: String {

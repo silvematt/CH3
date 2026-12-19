@@ -64,9 +64,9 @@ final class PlayerEngine {
     /// moment the player reports it's playing (decided Dec 18). Nil until measured.
     private(set) var tapToSound: Duration?
     @ObservationIgnored private var tapAt: ContinuousClock.Instant?
-    /// True when the current song started from a waiting player that had its first 6 s, so its
-    /// tap-to-sound time can be told apart from songs that weren't prefetched.
-    private(set) var startedFromPrefetch = false
+    /// How much of the current song was prefetched when it was asked for, so its tap-to-sound time
+    /// can be compared with songs that had less, or nothing.
+    private(set) var headStart = Prefetcher.HeadStart.none
     /// Hands over the waiting players of songs prefetched in the Library. nil in previews.
     @ObservationIgnored private let prefetcher: Prefetcher?
     @ObservationIgnored private let settings: AppSettings
@@ -155,11 +155,11 @@ final class PlayerEngine {
             if !isRetry, let waiting = prefetcher?.handOver(track) {
                 // Prefetched in the Library: its audio is inside its waiting player and can't move to
                 // another one, so that player becomes the app's player.
-                startedFromPrefetch = waiting.isReady
+                headStart = waiting.headStart
                 switchPlayer(to: waiting.player)
                 player.currentItem?.preferredForwardBufferDuration = firstTarget
             } else {
-                startedFromPrefetch = false
+                headStart = .none
                 let item = AVPlayerItem(url: track.streamURL)
                 // Before the item starts loading.
                 item.preferredForwardBufferDuration = firstTarget
