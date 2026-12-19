@@ -42,6 +42,11 @@ struct LibraryView: View {
                         .accessibilityLabel("Prefetching off")
                         .accessibilityHint("Shows why")
                     }
+                    // From iOS 26 neighbouring buttons share one glass background, which made the
+                    // warning look like part of Settings. The spacer gives each its own.
+                    if #available(iOS 26.0, *) {
+                        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showsSettings = true } label: {
