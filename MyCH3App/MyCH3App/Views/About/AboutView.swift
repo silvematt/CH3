@@ -19,7 +19,7 @@ struct AboutView: View {
     var body: some View {
         SettingsPage(title: "About") {
             Section {
-                Text("Stream Lab is a music player for developing and measuring audio streaming algorithms.")
+                Text("Stream Lab is an open-source music player for developing and measuring audio streaming algorithms.")
                 LabeledContent("Version", value: version)
             }
             // In its own box and in colour: in white, among the rows of text, it didn't read as a button.
