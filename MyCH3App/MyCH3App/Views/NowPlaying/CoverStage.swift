@@ -51,6 +51,11 @@ struct CoverStage<Cover: View>: View {
             }
         }
         .background { glowLayer }
+        // Felt as well as seen (Dec 20): a light tap as the cover lifts, which also answers the double
+        // tap while a slow first start keeps the sleeve waiting, and a firm one as it turns 3D.
+        // Closing stays silent.
+        .sensoryFeedback(.impact(weight: .light), trigger: opening != nil) { _, isOpening in isOpening }
+        .sensoryFeedback(.impact(weight: .heavy), trigger: showsSleeve) { _, isShown in isShown }
         // A new song, by skip, previous or the last one ending, puts its flat cover back (decided Dec 18).
         .onChange(of: track.id) { close() }
     }
