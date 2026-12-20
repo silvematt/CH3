@@ -91,9 +91,9 @@ struct SettingsDemo: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var prefetching = true
 
-    // Measured in the simulator on the Mac's Wi-Fi, Dec 18 (LEARNING_LOG.md).
-    static let prefetchedTime = 59
-    private static let plainTime = 653
+    // Medians of 10 songs each on my iPhone 17 over Wi-Fi, Dec 20 (LEARNING_LOG.md, Experiment 1).
+    static let prefetchedTime = 85
+    private static let plainTime = 509
 
     var body: some View {
         VStack(spacing: 16) {
