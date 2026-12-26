@@ -1,7 +1,8 @@
 // Usage: swift scripts/build_library.swift [--reencode]
 //
 // Turns the audio files in audio-source/ into the published library in ../academy-music-cdn/:
-//   hls/<id>/...       three quality levels per song, made by make_hls.sh
+//   hls/<id>/...       three quality levels per song, made by make_hls.sh, plus only-low.m3u8,
+//                      only-mid.m3u8 and only-high.m3u8 for the app's Audio quality setting
 //   artwork/*.jpg      600 x 600 covers: one per album, taken from the songs' own files, or a
 //                      generated one (named after the song) for a song that has none
 //   tracks.json        the catalog the app downloads. Cover addresses end in ?v=<fingerprint>,
@@ -262,6 +263,27 @@ func extractCover(from file: URL, to url: URL) throws -> Bool {
     return true
 }
 
+// MARK: - One playlist per quality
+
+/// Writes only-low.m3u8, only-mid.m3u8 and only-high.m3u8 next to master.m3u8: the same playlist
+/// with a single quality in it, so AVPlayer has nothing to switch to (Settings › Audio quality).
+/// They point to the same audio files, so they add no audio. Each keeps its quality's
+/// EXT-X-STREAM-INF line, because the app's quality badge reads the bitrate from there.
+func writeSingleQualityPlaylists(in folder: URL) throws {
+    let lines = try String(contentsOf: folder.appending(path: "master.m3u8"), encoding: .utf8)
+        .components(separatedBy: .newlines)
+    let version = lines.first { $0.hasPrefix("#EXT-X-VERSION") }
+    for quality in ["low", "mid", "high"] {
+        guard let index = lines.firstIndex(of: "\(quality)/index.m3u8"), index > 0,
+              lines[index - 1].hasPrefix("#EXT-X-STREAM-INF:") else {
+            throw ScriptError("no \(quality) quality in \(folder.path)/master.m3u8")
+        }
+        let playlist = ["#EXTM3U", version, lines[index - 1], lines[index]].compactMap { $0 }
+        try Data((playlist.joined(separator: "\n") + "\n").utf8)
+            .write(to: folder.appending(path: "only-\(quality).m3u8"))
+    }
+}
+
 // MARK: - The catalog (same fields as the app's Track)
 
 struct CatalogTrack: Encodable {
@@ -344,6 +366,8 @@ func main() throws {
             try run("bash", [scriptsDir.appending(path: "make_hls.sh").path, source.path, out.path])
             encoded += 1
         }
+        // Every run, not only after encoding: songs encoded before Dec 26 don't have them yet.
+        try writeSingleQualityPlaylists(in: out)
         // Covers are cheap, so they're made fresh every run: an edited title shows up at once.
         let albumKey = row.album.isEmpty ? nil : slug("\(row.artist) \(row.album)")
         let cover: String

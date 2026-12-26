@@ -160,7 +160,7 @@ final class PlayerEngine {
                 player.currentItem?.preferredForwardBufferDuration = firstTarget
             } else {
                 headStart = .none
-                let item = AVPlayerItem(url: track.streamURL)
+                let item = AVPlayerItem(url: track.streamURL(for: settings.audioQuality))
                 // Before the item starts loading.
                 item.preferredForwardBufferDuration = firstTarget
                 player.replaceCurrentItem(with: item)
@@ -435,6 +435,26 @@ final class PlayerEngine {
         guard target != bufferTarget else { return }
         bufferTarget = target
         player.currentItem?.preferredForwardBufferDuration = target.seconds(songDuration: duration)
+    }
+
+    /// Audio quality was changed in Settings. A song that plays well keeps its quality, because
+    /// another one means downloading it again. A song stuck waiting for the network, also if it was
+    /// paused meanwhile, is loaded again from where it was: with a quality too heavy for the
+    /// network it might never start, and going back to Auto has to rescue it.
+    func qualityChanged() {
+        let isStuck = isBuffering || (!isPlaying && player.currentItem?.isPlaybackLikelyToKeepUp == false)
+        guard isStuck, let track = currentTrack else { return }
+        let position = elapsed
+        let wantedToPlay = wantsToPlay
+        // The wait so far belongs to the other quality, so this start isn't timed.
+        tapAt = nil
+        headStart = .none
+        let item = AVPlayerItem(url: track.streamURL(for: settings.audioQuality))
+        item.preferredForwardBufferDuration = target(secondsListened: 0, stalls: 0)
+            .seconds(songDuration: track.durationSeconds)
+        player.replaceCurrentItem(with: item)
+        if position > 0 { seek(to: position) }
+        if wantedToPlay { player.play() }
     }
 
     private func refreshAccessLog() {

@@ -241,3 +241,9 @@ Run by me, without Claude Code; written down on 2026-12-26 from the Bento slide 
 - Settings › Storage › "Cache covers", on by default. Off, every cover downloads each time it appears, so songs and algorithms can be tested while covers compete with the audio for the network. It has to skip memory as well as the disk: otherwise only the first look at each cover would be a real test.
 - With nothing kept, loading covers ahead of the scroll would download each one twice (once ahead, once when its row appears), so it stops too. A cache is what makes prefetching useful.
 - Simulator, the Mac's network, one run each: scrolling the whole list downloaded 9 covers (627 KB) with caching on, one per album. With it off, 20 (1,237 KB), then 55 (3,475 KB) in total after going up and down again, with 0 KB left on the phone, also after a relaunch.
+
+## 2026-12-26 · Audio quality: forcing 64, 128 or 256 kbps
+
+- Apple's `preferredPeakBitRate` is a maximum, not a choice: at 100 kbps, a maximum of 128 still played 64. What forces a quality is the playlist: `only-high.m3u8` lists one quality, so `AVPlayer` has nothing to switch to. Three tiny files per song (180, no new audio), written by `build_library.swift`.
+- The price is adaptation itself. On a 100 kbps network, forced 128 never started in about 50 s, while Auto played at 64. That's what adaptive bitrate is for.
+- Simulator with a local server: after choosing High, all 28 segments downloaded were High; the playing song kept its quality when I chose Low, and the next one played at 64. A song stuck at forced 128 on 100 kbps started after going back to Auto, also when it had been paused; one that stalled at 12 s with High carried on from there with Low.

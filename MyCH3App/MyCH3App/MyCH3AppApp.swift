@@ -74,6 +74,7 @@ struct MyCH3AppApp: App {
                     }
                     // While a song plays the engine re-reads this switch by itself; paused, it doesn't.
                     .onChange(of: settings.adaptiveBuffer) { engine.updateBufferTarget() }
+                    .onChange(of: settings.audioQuality) { engine.qualityChanged() }
                     // Before anything can play, so the first song already reaches the Lock Screen.
                     .onAppear {
                         nowPlaying.start(engine: engine, artwork: artwork)

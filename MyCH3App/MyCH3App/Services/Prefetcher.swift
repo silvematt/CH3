@@ -15,7 +15,7 @@ import Observation
 /// data. The Library then shows a yellow icon with the reason (`pauseReason`). A rule for networks
 /// that are too slow waits for measurements on the iPhone.
 ///
-/// Settings can turn it off or allow mobile data (Dec 19).
+/// Settings can turn it off or allow mobile data (Dec 19), and choose the quality it loads (Dec 26).
 @MainActor
 @Observable
 final class Prefetcher {
@@ -95,6 +95,7 @@ final class Prefetcher {
     private struct Rules: Equatable {
         var isEnabled: Bool
         var allowsMobileData: Bool
+        var quality: AudioQuality
         var status: NetworkMonitor.Status?
     }
 
@@ -143,6 +144,7 @@ final class Prefetcher {
     private var rules: Rules {
         Rules(isEnabled: settings.prefetching,
               allowsMobileData: settings.prefetchesOnMobileData,
+              quality: settings.audioQuality,
               status: network.status)
     }
 
@@ -162,13 +164,17 @@ final class Prefetcher {
     private func rulesChanged() {
         let rules = rules
         guard rules != lastRules else { return }
+        // A waiting player holds audio of one quality and is the one that plays it, so another
+        // choice in Settings means loading again.
+        let qualityChanged = lastRules.map { $0.quality != rules.quality } ?? false
         lastRules = rules
+        if qualityChanged { releaseAll() }
         guard rules.isEnabled else {
             // Switched off: ready songs go too, so a tap then measures a start without prefetching
             // (Experiment 1's baseline).
             pauseReason = nil
             settleTask?.cancel()
-            for id in Array(waiting.keys) { release(id) }
+            releaseAll()
             return
         }
         guard let status = rules.status else { return }
@@ -239,7 +245,7 @@ final class Prefetcher {
     }
 
     private func start(_ track: Track) {
-        let item = AVPlayerItem(url: track.streamURL)
+        let item = AVPlayerItem(url: track.streamURL(for: settings.audioQuality))
         item.preferredForwardBufferDuration = Self.target
         // Never told to play: a paused player still downloads (measured Dec 18). Muted all the
         // same, until the engine takes it.
@@ -280,6 +286,10 @@ final class Prefetcher {
         release(id)
         failed.insert(id)
         startNext()
+    }
+
+    private func releaseAll() {
+        for id in Array(waiting.keys) { release(id) }
     }
 
     private func release(_ id: Track.ID) {

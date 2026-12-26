@@ -11,10 +11,11 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             SettingsPage(title: "Settings") {
-                // The two features tied to the learning goal, with their state readable at a glance.
+                // What changes how songs stream, with its state readable at a glance.
                 Section {
-                    row("Prefetching", icon: "bolt.fill", isOn: settings.prefetching) { PrefetchingSettings() }
-                    row("Adaptive buffer", icon: "waveform.path.ecg", isOn: settings.adaptiveBuffer) { BufferSettings() }
+                    row("Prefetching", icon: "bolt.fill", state: settings.prefetching ? "On" : "Off") { PrefetchingSettings() }
+                    row("Adaptive buffer", icon: "waveform.path.ecg", state: settings.adaptiveBuffer ? "On" : "Off") { BufferSettings() }
+                    row("Audio quality", icon: "hifispeaker.fill", state: settings.audioQuality.name) { QualitySettings() }
                 }
                 Section {
                     row("General", icon: "gearshape.fill") { GeneralSettings() }
@@ -37,19 +38,19 @@ struct SettingsView: View {
                 Button("Reset", role: .destructive) { settings.resetAll() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Every switch goes back to its default. Your songs and cached covers stay.")
+                Text("Every setting goes back to its default. Your songs and cached covers stay.")
             }
         }
         .preferredColorScheme(.dark)
     }
 
     private func row(
-        _ title: String, icon: String, isOn: Bool? = nil,
+        _ title: String, icon: String, state: String? = nil,
         @ViewBuilder destination: () -> some View
     ) -> some View {
         NavigationLink(destination: destination) {
             LabeledContent {
-                if let isOn { Text(isOn ? "On" : "Off") }
+                if let state { Text(state) }
             } label: {
                 Label {
                     Text(title)

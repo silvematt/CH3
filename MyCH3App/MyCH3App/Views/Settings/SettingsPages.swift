@@ -51,6 +51,33 @@ struct BufferSettings: View {
     }
 }
 
+struct QualitySettings: View {
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+        SettingsPage(title: "Audio quality") {
+            Section {
+                Picker("Audio quality", selection: $settings.audioQuality) {
+                    ForEach(AudioQuality.allCases) { quality in
+                        Text(quality.kbps.map { "\(quality.name) (\($0) kbps)" } ?? quality.name)
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } footer: {
+                Text("""
+                Auto: the quality follows your connection.
+
+                Low, Normal and High: the quality never changes. On a slow connection, a song can take long to start or not start at all. Useful for testing songs and algorithms at one quality.
+
+                A change applies from the next song.
+                """)
+            }
+        }
+    }
+}
+
 struct OnScreenSettings: View {
     @Environment(AppSettings.self) private var settings
 

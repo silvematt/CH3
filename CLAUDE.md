@@ -58,7 +58,7 @@ The app has three main screens, matching the Challenge Response collage, plus Se
 | Now Playing | Large artwork, title, artist, a quality badge with the live bitrate, a scrubber with three layers (played, buffered, not loaded), playback controls, a status line such as "Buffered 24 s ahead · Wi-Fi". Hidden (decided Dec 18): a double tap on the cover (five taps at first, two since Dec 18) turns it into a 3D record sleeve you can spin with a finger, the album's cover on the front and a back drawn by the app (album, track list, licence, credit); it opens with a lift, a glow in the cover's colours and one spin, with a light haptic tap at the lift and a firm one as it turns 3D (Dec 20), a flick keeps it spinning until a scroll view's friction stops it (E12); a ✕ closes it, and so does a new song (skip, previous or the song ending), which puts the flat cover back | Spotify controls and progress bar, Apple Music quality badge |
 | Playback Lab | Live metrics: tap-to-sound time, stalls, current bitrate, buffered seconds, buffer target, data used, MB prefetched and prefetch hit rate. A bitrate-over-time chart only if there's time | New: my learning goal |
 | Onboarding (decided Dec 19) | Three screens, shown once after the first launch's intro, with Skip; Settings › About › "Show introduction" opens them again (E17, E18). 1: what the app is, with the icon's mark exactly where the intro leaves it. 2: streaming and its measurements, with a small Now Playing following `BufferPolicy`'s own rules, six times faster. 3: building your own algorithms and measuring them ("Develop and test"), with the two switches and tap-to-sound going from 107 to 509 ms (my own run, the Bento slide's numbers; 85 until Dec 26). Background: one orange glow from the bottom, breathing slowly (7 s) and never moving; drifting lights and a glow that rose with each swipe were tried and dropped as distracting | Apple's onboarding guidelines |
-| Settings (decided Dec 19) | Opened by a gear in the Library's top-right corner; the yellow network warning stands to its left. One page per feature: **Prefetching** (enable, show bars, show network warning, prefetch on mobile data), **Adaptive buffer** (on/off; off means iOS decides), **General** (keep screen on; the intro always plays, so it has no switch), **On screen** (live measurements, quality badge, the Library's loading numbers), **Storage** (cache covers on/off, for testing songs and algorithms while covers download too; off keeps no cover, on disk or in memory, and asks first if cached covers would be deleted, decided Dec 26; size of cached covers, clear them after a confirmation), **About** (what the app is for, in one sentence, version, a link to the source code on GitHub, "Show introduction", music credits), and "Reset all settings". Everything is on by default except the prefetching bars and "Prefetch on mobile data" (E16) | iOS's own Settings |
+| Settings (decided Dec 19) | Opened by a gear in the Library's top-right corner; the yellow network warning stands to its left. One page per feature: **Prefetching** (enable, show bars, show network warning, prefetch on mobile data), **Adaptive buffer** (on/off; off means iOS decides), **Audio quality** (Auto, or always Low, Normal or High: 64, 128 or 256 kbps, for testing songs and algorithms at one quality; decided Dec 26, E19), **General** (keep screen on; the intro always plays, so it has no switch), **On screen** (live measurements, quality badge, the Library's loading numbers), **Storage** (cache covers on/off, for testing songs and algorithms while covers download too; off keeps no cover, on disk or in memory, and asks first if cached covers would be deleted, decided Dec 26; size of cached covers, clear them after a confirmation), **About** (what the app is for, in one sentence, version, a link to the source code on GitHub, "Show introduction", music credits), and "Reset all settings". Everything is on by default except the prefetching bars and "Prefetch on mobile data" (E16) | iOS's own Settings |
 
 **Must have by Dec 21**
 
@@ -85,7 +85,7 @@ The app has three main screens, matching the Challenge Response collage, plus Se
 - Shuffle and repeat.
 - Search (decided Dec 15: not now; the tabs are Library and Lab).
 
-**Dropped** (decided Dec 16, to focus on smart prefetching): the quality picker, Data Saver, automatic quality chosen by our own rule, and the experiments on fixed versus adaptive quality, segment length and Data Saver. `AVPlayer` still picks the quality on its own, and the badge shows its choice.
+**Dropped** (decided Dec 16, to focus on smart prefetching): the quality picker (back since Dec 26 as Settings › Audio quality, mainly for testing), Data Saver, automatic quality chosen by our own rule, and the experiments on fixed versus adaptive quality, segment length and Data Saver. On Auto, the default, `AVPlayer` still picks the quality on its own, and the badge shows its choice.
 
 ## Design direction
 
@@ -147,6 +147,7 @@ academy-music-cdn/
   tracks.json
   artwork/<id>.jpg
   hls/<id>/master.m3u8
+  hls/<id>/only-low.m3u8, only-mid.m3u8, only-high.m3u8   // one quality each, same audio (Dec 26)
   hls/<id>/low/index.m3u8   + seg_000.ts, seg_001.ts …
   hls/<id>/mid/index.m3u8   + …
   hls/<id>/high/index.m3u8  + …
@@ -193,7 +194,8 @@ Lines tie each part to the layer above or below it. Arrows show one service hand
 | `PlaybackMetrics` | `@Observable` class | Startup time, stalls, bitrate samples, bytes, measured bandwidth |
 | `NetworkMonitor` | `@Observable` class | `NWPathMonitor`: interface type, `isExpensive`, `isConstrained` |
 | `BufferPolicy` | `struct` | Turns listening time, network and stalls into a forward-buffer target in seconds (see "Adaptive buffer") |
-| `AppSettings` | `@MainActor @Observable` class | Every switch in Settings, saved in `UserDefaults`; screens and services read the same object, so a switch works at once (Dec 19) |
+| `AudioQuality` | `enum` | Auto, Low, Normal or High, and which playlist each one opens (Dec 26) |
+| `AppSettings` | `@MainActor @Observable` class | Every choice in Settings, saved in `UserDefaults`; screens and services read the same object, so a switch works at once (Dec 19) |
 | `NowPlayingController` | class | `MPNowPlayingInfoCenter` and `MPRemoteCommandCenter` |
 | `AudioSessionController` | class | `.playback` category, interruptions, route changes |
 | `Prefetcher` | `@MainActor @Observable` class | A paused, muted waiting player for each song on the Library's screen (at most 24), the first alone, then 3 at a time; hands the tapped song's player to `PlayerEngine`; publishes seconds per song (the rows' bars), KB prefetched, hits and the first song's time to ready (see "Smart prefetching") |
@@ -205,6 +207,7 @@ The Xcode project keeps its name, `MyCH3App` (decided Dec 15), so the app's code
 MyCH3App/MyCH3App/
   MyCH3AppApp.swift                 // creates the services, passes them with .environment
   Models/Track.swift
+  Models/AudioQuality.swift
   Services/TrackCatalog.swift
   Services/PlayerEngine.swift
   Services/PlaybackMetrics.swift
@@ -280,7 +283,7 @@ LEARNING_LOG.md
 **Tuning controls**
 
 - `item.preferredForwardBufferDuration`: how many seconds to buffer ahead. Apple calls it the "preferred" duration: `0` lets the player choose (on Wi-Fi that downloaded the whole song), a low value makes stalls more likely, a high value uses more system resources (Evidence E6). Whether a change in the middle of a song takes effect right away is still to be measured. `BufferPolicy` sets it (see "Adaptive buffer").
-- `item.preferredPeakBitRate`: caps quality. Not used since Dec 16 (no quality picker); kept here because it's how a cap would work. Set each cap just above the matching variant's `BANDWIDTH` value in `master.m3u8`. ffmpeg 9.1 (installed Dec 15) measures each track's real peak instead of a fixed value: the first track came out at 72,805, 140,797 and 277,843, so Low = 80,000 and Normal = 160,000 still sit just above. Checked after encoding the library (Dec 16): peaks reach 84,217 (low), 153,913 (mid) and 299,115 (high), on Moon Stone 3, so a low cap of 80,000 would now need raising to about 90,000 if caps ever come back. Auto and High mean no cap (`0`).
+- `item.preferredPeakBitRate`: caps quality. Not used: it's a maximum, so it can't force a quality; Settings › Audio quality opens a playlist with one quality instead (Dec 26, E19); kept here because it's how a cap would work. Set each cap just above the matching variant's `BANDWIDTH` value in `master.m3u8`. ffmpeg 9.1 (installed Dec 15) measures each track's real peak instead of a fixed value: the first track came out at 72,805, 140,797 and 277,843, so Low = 80,000 and Normal = 160,000 still sit just above. Checked after encoding the library (Dec 16): peaks reach 84,217 (low), 153,913 (mid) and 299,115 (high), on Moon Stone 3, so a low cap of 80,000 would now need raising to about 90,000 if caps ever come back. Auto and High mean no cap (`0`).
 - `item.preferredPeakBitRateForExpensiveNetworks`: applies only on mobile data or a hotspot. Not used since Dec 16 (no Data Saver).
 
 **Seeking and errors**
@@ -348,7 +351,8 @@ The goal: when I tap a track I'm likely to tap, it plays almost instantly, and t
 - Not doing: our own segment cache with `AVAssetResourceLoaderDelegate` (it can't serve HLS segments), or `AVAssetDownloadTask`, Apple's offline downloads (see E13).
 - Switches (Dec 19): Settings › Prefetching. Turning it off also empties the waiting players, so the next tap measures a start without prefetching (Experiment 1's baseline). "Prefetch on mobile data" lifts only the mobile-data rule, never Low Data Mode.
 - Visible: a grey bar on each row being prefetched (off by default since Dec 19; turn it on in Settings for demos and experiments); the Library's footer shows songs and KB prefetched, how many were played, the waiting players and the first song's time; Now Playing adds how much was prefetched at the tap to the tap-to-sound time (Dec 19): "· prefetched" (all of the first 6 s), "· partly prefetched" (some audio, so it had a head start) or "· not prefetched" (no audio, or prefetching switched off).
-- To decide (found Dec 18): once a song has played on a fast network, `AVPlayer` starts new songs at a higher quality, so a prefetch takes about 415 KB at 256 kbps instead of 106 KB (E13). Capping the waiting players at the lowest quality (`preferredPeakBitRate` about 90,000) and lifting the cap on tap would keep 106 KB, with the first 12 s of a prefetched song at 64 kbps.
+- To decide (found Dec 18): once a song has played on a fast network, `AVPlayer` starts new songs at a higher quality, so a prefetch takes about 415 KB at 256 kbps instead of 106 KB (E13). Capping the waiting players at the lowest quality (`preferredPeakBitRate` about 90,000) and lifting the cap on tap would keep 106 KB, with the first 12 s of a prefetched song at 64 kbps. Audio quality on Low (Dec 26) also gives 64 kbps prefetches, but for the whole song.
+- Audio quality (Dec 26): the waiting players load the chosen quality, and a change in Settings empties them and loads again. Now Playing's song keeps its quality, unless it's stuck waiting for the network: then it's loaded again from where it was, so going back to Auto rescues a song too heavy for the network.
 
 **Network rule** (decided Dec 18): prefetch only on a good, fast connection. Built Dec 18, the instant checks from `NetworkMonitor` (`NWPathMonitor`): no prefetching without a connection, in Low Data Mode (E15) or on mobile data and hotspots (`isExpensive`); downloads still running stop, songs already ready keep their players, and songs that failed are tried again once the network is fine. A yellow icon top-right then says why when tapped ("Prefetching was not performed because…"). Still to build: "too slow", judged by the first song's time to ready, once I've measured it on my iPhone (a 1 s limit was tried Dec 18 and removed before testing; the simulator's first song took 979 to 1,132 ms on the Mac's Wi-Fi). Prefetching regardless of the network costs data and stalls, most on slow networks (E14). `NWPath.linkQuality` (iOS 26+) is only a first guess: Apple says not to gate on it (E15). The cut-off for "too slow" comes from measurements on my iPhone (Wi-Fi, Lab 400k, Lab 100k). Consequence: on Lab 100k the yellow icon shows, so the instant-play demo and Experiment 1 run on a good network.
 
@@ -560,6 +564,14 @@ Every design decision rests on sources I can cite. Each entry: the source, what 
 - *What I concluded:* the onboarding says what the app is for and doesn't try to teach every control; more screens would likely hurt.
 - *Used for:* keeping it to three screens.
 - *Strength:* a controlled test, but with only four apps. I read the numbers in a search summary, not the full article.
+
+**E19 · Forcing one quality (Apple's header, and our tests).** `AVPlayerItem.h` in the iOS 27.2 SDK, and throwaway code on the Mac and in the simulator, Dec 26, with Music Box 9 and a local server slowed to fixed speeds.
+
+- *What it says:* with `preferredPeakBitRate` "the player should attempt to limit item playback to that bit rate"; and on choosing the first quality, "In all cases, AVPlayer may switch to other variants during playback."
+- *What we saw:* fast network: a maximum of 160,000 started at 64 kbps and moved to 128; a playlist with only 256 in it played 256 from the first segment, starting after 0.4 s. At 100 kbps the same maximum played 64; a playlist with only 128 never started in about 50 s (two runs), asking for the second segment again and again. Only 256: started after 31 s at 200 kbps, and after 7 s at 400 kbps with no stalls. Opening `high/index.m3u8` directly also forces the quality, but the access log then has no bitrate (-1), which would empty the badge.
+- *What I concluded:* the reliable way is a playlist with one quality in it; it keeps `EXT-X-STREAM-INF`, so the badge works. The price is that the player can't adapt, so Auto stays the default and the Settings page says so.
+- *Used for:* Settings › Audio quality, `AudioQuality`, and the `only-*.m3u8` files from `build_library.swift`.
+- *Strength:* official wording plus direct measurements, but on a Mac and in the simulator, mostly one run each; still to check on the iPhone.
 
 **Model · How much each buffer strategy should waste.** My calculation from E1, in `scripts/waste_model.swift` (run it with `swift scripts/waste_model.swift`).
 
