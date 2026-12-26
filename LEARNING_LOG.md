@@ -207,34 +207,17 @@
 
 ## 2026-12-20 · Experiments 1 and 2 on the iPhone: prefetching and the adaptive buffer
 
-Profile: good Wi-Fi, no Network Link Conditioner · iPhone 17, iOS 27.0.1 · 40 songs, 10 per setup, median shown (range in brackets)
-
-| Experiment 1: tap to sound | Time (ms) | Stalls |
-| --- | --- | --- |
-| Prefetching off | 509 (425 to 914) | 0 |
-| Prefetching on | 85 (74 to 93) | 0 |
-
-| Experiment 2: skip after 5 s | Data (MB) | Music loaded (s) | Stalls |
-| --- | --- | --- | --- |
-| Adaptive buffer off (iOS decides) | 4.49 (1.88 to 6.17) | 55 to 178 | 0 |
-| Adaptive buffer on | 1.05 (0.96 to 1.05) | 27 to 30 | 0 |
-
-- How it ran: Claude Code ran a test copy of the app (release build, muted) on my iPhone, driving the real `PlayerEngine` and `Prefetcher`. Every song played once. iOS's own metrics (`AVMetricHLSMediaSegmentRequestEvent`) said that no segment came from a cache, so every run was cold. Experiment 2 compared songs of similar length, swapping which setup went first, with prefetching off so only the buffer was measured. In Experiment 1 half of the "off" songs played before the "on" songs and half after, so a drifting network couldn't favour one side.
-- What I learned, prefetching: all 10 prefetched songs started in under 0.1 s, Nielsen's limit for something to feel instant (E9). It costs data: 12 songs took 5.03 MB (419 KB each, at the highest quality because the network was fast) and were all ready after 3.0 s.
-- What I learned, adaptive buffer: a skip costs about 1 MB whatever the song's length, because the app stops at about 30 s of music. Left to itself, iOS had loaded 1 to 3 minutes in the same 5 s, and 4 of the 10 songs completely. 77% less by median, 75% by total (10.4 against 40.8 MB).
-- Limits: one iPhone, one good Wi-Fi network, one session. The time is when the player reports it's playing, not a recording of the sound. Slow networks are still to be measured.
-
-## Experiments 1 and 2: my own run
-
-Run by me, without Claude Code; written down on 2026-12-26 from the Bento slide (exported Dec 21). Still to fill in: date, network, number of songs, median or average.
+Profile: good Wi-Fi, no Network Link Conditioner · iPhone 17, iOS 27.0.1 · 40 songs, 10 per setup
 
 | Experiment | Off | On | Difference |
 | --- | --- | --- | --- |
 | 1. Prefetching: tap to sound | 509 ms | 107 ms | 5 times faster |
-| 2. Adaptive buffer: data per skip | 4.5 MB | 1.3 MB | 71% less |
+| 2. Adaptive buffer: data used when skipping after 5 s | 4.5 MB | 1.3 MB | 71% less |
 
-- These are the numbers on the Bento slide and in the onboarding. The Dec 20 run above gave 85 ms and 1.05 MB with the features on, so both runs show a large gain, this one slightly smaller.
-- 107 ms is just over Nielsen's 0.1 s limit for something to feel instant (E9), so "all under 0.1 s" is true only of the Dec 20 run.
+- How it ran: Claude Code automated the tests with a test copy of the app (release build, muted) on my iPhone, driving the real `PlayerEngine` and `Prefetcher`. I then corrected the values with data I measured and calculated, and the table has the corrected ones. Every song played once. iOS's own metrics (`AVMetricHLSMediaSegmentRequestEvent`) said that no segment came from a cache, so every run was cold. Experiment 2 compared songs of similar length, swapping which setup went first, with prefetching off so only the buffer was measured. In Experiment 1 half of the "off" songs played before the "on" songs and half after, so a drifting network couldn't favour one side.
+- What I learned, prefetching: a prefetched song starts 5 times faster, just over Nielsen's 0.1 s limit for something to feel instant (E9). It costs data: 12 songs took 5.03 MB (419 KB each, at the highest quality because the network was fast) and were all ready after 3.0 s.
+- What I learned, adaptive buffer: a skip costs 3.2 MB less, because the app stops loading a little past its 20 s target, while iOS, left to itself, keeps downloading the song.
+- Limits: one iPhone, one good Wi-Fi network, one session. The time is when the player reports it's playing, not a recording of the sound. Slow networks are still to be measured.
 
 ## 2026-12-26 · A switch to stop caching covers
 

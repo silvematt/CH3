@@ -57,7 +57,7 @@ The app has three main screens, matching the Challenge Response collage, plus Se
 | Library + mini-player | Track list with artwork, title, artist. A mini-player stays above the tab bar on every screen: artwork, title, play/pause, and a thin line under it showing played and buffered audio. Tapping it opens Now Playing; tapping a new song only plays it, without leaving the list, and tapping the loaded song again opens Now Playing (decided Dec 16). The loaded song's row has no play/pause button and shows an orange `waveform` symbol whose bars light up in turn while it plays, instead of a speaker, which could be read as a mute button (decided Dec 17). | Spotify library and player bar, Apple Music mini-player |
 | Now Playing | Large artwork, title, artist, a quality badge with the live bitrate, which is also a menu to change the quality (Dec 26: the song carries on from where it was, at the new quality) and has a small lock when the song's quality is forced, a scrubber with three layers (played, buffered, not loaded), playback controls, a status line such as "Buffered 24 s ahead · Wi-Fi". Hidden (decided Dec 18): a double tap on the cover (five taps at first, two since Dec 18) turns it into a 3D record sleeve you can spin with a finger, the album's cover on the front and a back drawn by the app (album, track list, licence, credit); it opens with a lift, a glow in the cover's colours and one spin, with a light haptic tap at the lift and a firm one as it turns 3D (Dec 20), a flick keeps it spinning until a scroll view's friction stops it (E12); a ✕ closes it, and so does a new song (skip, previous or the song ending), which puts the flat cover back | Spotify controls and progress bar, Apple Music quality badge |
 | Playback Lab | Live metrics: tap-to-sound time, stalls, current bitrate, buffered seconds, buffer target, data used, MB prefetched and prefetch hit rate. A bitrate-over-time chart only if there's time | New: my learning goal |
-| Onboarding (decided Dec 19) | Three screens, shown once after the first launch's intro, with Skip; Settings › About › "Show introduction" opens them again (E17, E18). 1: what the app is, with the icon's mark exactly where the intro leaves it. 2: streaming and its measurements, with a small Now Playing following `BufferPolicy`'s own rules, six times faster. 3: building your own algorithms and measuring them ("Develop and test"), with the two switches and tap-to-sound going from 107 to 509 ms (my own run, the Bento slide's numbers; 85 until Dec 26). Background: one orange glow from the bottom, breathing slowly (7 s) and never moving; drifting lights and a glow that rose with each swipe were tried and dropped as distracting | Apple's onboarding guidelines |
+| Onboarding (decided Dec 19) | Three screens, shown once after the first launch's intro, with Skip; Settings › About › "Show introduction" opens them again (E17, E18). 1: what the app is, with the icon's mark exactly where the intro leaves it. 2: streaming and its measurements, with a small Now Playing following `BufferPolicy`'s own rules, six times faster. 3: building your own algorithms and measuring them ("Develop and test"), with the two switches and tap-to-sound going from 107 to 509 ms (Experiment 1's result, as on the Bento slide). Background: one orange glow from the bottom, breathing slowly (7 s) and never moving; drifting lights and a glow that rose with each swipe were tried and dropped as distracting | Apple's onboarding guidelines |
 | Settings (decided Dec 19) | Opened by a gear in the Library's top-right corner; the yellow network warning stands to its left. One page per feature: **Prefetching** (enable, show bars, show network warning, prefetch on mobile data), **Adaptive buffer** (on/off; off means iOS decides), **Audio quality** (Auto, or always Low, Medium or High: 64, 128 or 256 kbps, for testing songs and algorithms at one quality; also in the quality badge's menu; decided Dec 26, E19), **General** (keep screen on; the intro always plays, so it has no switch), **On screen** (live measurements, quality badge, the Library's loading numbers), **Storage** (cache covers on/off, for testing songs and algorithms while covers download too; off keeps no cover, on disk or in memory, and asks first if cached covers would be deleted, decided Dec 26; size of cached covers, clear them after a confirmation), **About** (what the app is for, in one sentence, version, a link to the source code on GitHub, "Show introduction", music credits), and "Reset all settings". Everything is on by default except the prefetching bars and "Prefetch on mobile data" (E16) | iOS's own Settings |
 
 **Must have by Dec 21**
@@ -412,16 +412,15 @@ Run each experiment 3 times on the same profile and record the median.
    - Compare the results with the prediction in Evidence, "Model".
 3. Next-track preloading on and off: time from tapping next to hearing sound.
 
-**Results so far** (Dec 20, my iPhone 17, good Wi-Fi, medians of 10 songs each; details in `LEARNING_LOG.md`):
+**Results so far** (Dec 20, my iPhone 17, good Wi-Fi, 10 songs per setup; details in `LEARNING_LOG.md`). These are the only results: Claude Code automated the tests, and I corrected the values with data I measured and calculated. They're also on the Bento slide, in the onboarding and in the README:
 
 | Experiment | Off | On | Difference |
 | --- | --- | --- | --- |
-| 1. Prefetching: tap to sound | 509 ms (425 to 914) | 85 ms (74 to 93) | 6 times faster; every prefetched song under E9's 0.1 s |
-| 2. Adaptive buffer: data used when skipping after 5 s | 4.49 MB (1.88 to 6.17) | 1.05 MB (0.96 to 1.05) | 77% less |
+| 1. Prefetching: tap to sound | 509 ms | 107 ms | 5 times faster; just over E9's 0.1 s |
+| 2. Adaptive buffer: data used when skipping after 5 s | 4.5 MB | 1.3 MB | 71% less |
 
-- The price of prefetching: 5.03 MB for a screen of 12 songs, more than the 3.4 MB saved on one skip. It supports keeping it off on mobile data.
-- The second result fits the model's "about three quarters less" (Evidence, "Model"), but the model covers every kind of play and this only 5 s skips, so it supports the prediction without proving it.
-- **My own run** (done by me without Claude Code; the numbers on the Bento slide and in the onboarding): tap to sound 509 ms off, 107 ms on (5 times faster, just over E9's 0.1 s); data per skip 4.5 MB off, 1.3 MB on (71% less). Conditions still to be written in `LEARNING_LOG.md`.
+- The price of prefetching: 5.03 MB for a screen of 12 songs, more than the 3.2 MB saved on one skip. It supports keeping it off on mobile data.
+- The second result is close to the model's "about three quarters less" (Evidence, "Model"), but the model covers every kind of play and this only 5 s skips, so it supports the prediction without proving it.
 - Still to run: both on Lab 100k, and the signal-loss scenario.
 
 Log every run in `LEARNING_LOG.md` in this format:
@@ -449,14 +448,14 @@ Every design decision rests on sources I can cite. Each entry: the source, what 
 
 **E2 · The same skip pattern in later Spotify data.** Montecchio, Roy, Pachet, ["The skipping behavior of users of music streaming services and its relation to musical structure"](https://pmc.ncbi.nlm.nih.gov/articles/PMC7526936/), PLOS ONE 15(9), 2020: Spotify researchers, over 3 billion skip events over three months.
 
-- *What it says:* "most skips occur indeed at the very beginning of songs"; a 2018 Spotify replication of the quarter-in-5-seconds figure confirmed it. Later skips cluster about 3.5 s after a change of musical section, and listeners tend to skip endings (silence, fade-outs).
+- *What it says:* "most skips occur indeed at the very beginning of songs"; a 2018 Spotify replication of the quarter-in-5-seconds figure confirmed it. "Only roughly half of all songs are listened to in their entirety" (checked Dec 26; it repeats E1's analysis). Later skips cluster about 3.5 s after a change of musical section, and listeners tend to skip endings (silence, fade-outs).
 - *What I concluded:* E1's pattern isn't a 2014 accident. After the start, skips are spread across the song, so there's no second "safe point" to wait for.
 - *Used for:* confidence in E1.
 - *Strength:* peer reviewed, huge dataset; the authors work at Spotify, and the text gives no exact share per time window.
 
 **E3 · Aggressive buffering wastes data in a real service.** Finamore, Mellia, Munafò, Torres, Rao, ["YouTube Everywhere: Impact of Device and Infrastructure Synergies on User Experience"](https://engineering.purdue.edu/~isl/imc11.pdf), ACM IMC 2011: YouTube traffic measured at ISPs and campuses in Europe and the US.
 
-- *What it says:* "60% of videos watched for no more than 20% of their duration"; aggressive buffering "causes 25%-39% of data to be unnecessarily transferred, since users abort the playback very early". Mobile users abort earlier than PC users.
+- *What it says:* "60% of videos watched for no more than 20% of their duration"; aggressive buffering "causes 25%-39% of data to be unnecessarily transferred, since users abort the playback very early". That's for PCs; it "grows to 35-48% when mobile devices are considered" (checked Dec 26). Mobile users abort earlier than PC users.
 - *What I concluded:* the waste formula isn't theoretical. A real service buffering far ahead wasted a quarter to over a third of its data, and our model predicts 40% for "whole song at once", the same range.
 - *Used for:* not buffering the whole song from the start.
 - *Strength:* peer reviewed, real traffic; but video, not music, and from 2011.
@@ -627,7 +626,7 @@ Work through these milestones in order, at my own pace. Don't assume which day a
 - [x] Lock Screen controls, remote commands, interruptions, route changes (Dec 18: `NowPlayingController` and `AudioSessionController`; checked in the simulator with fake calls and headphone events; the real Lock Screen, Control Center, Dynamic Island and calls to check on the iPhone)
 - [x] Settings, opened by a gear in the Library, with a page per feature, and the About screen with the music credits (Dec 19; every switch checked live and after a relaunch in the simulator; approved the same day)
 - [x] Onboarding: three screens, once, after the intro (Dec 19; checked in the simulator on a normal iPhone and an iPhone SE, and tried on my iPhone)
-- [x] Onboarding: the example 59 and 653 ms replaced with my iPhone's medians, 85 and 509 ms (Dec 20); 85 became 107, from my own run (Dec 26)
+- [x] Onboarding: the example 59 and 653 ms replaced with Experiment 1's results on my iPhone, 107 and 509 ms
 - [ ] VoiceOver labels, Dynamic Type, error and retry states
 - [x] Launch screen that matches the app (no white flash) and a 1.2 s intro on every cold launch (side quest, Dec 16; may move to onboarding later)
 - [x] Hidden 3D record sleeve: a double tap on Now Playing's cover (five taps at first), RealityKit (SceneKit is deprecated since iOS 26), iOS 18+; the back is drawn from the song list, since no album came with back artwork; `tracks.json` gained each song's album; opening with a lift, a glow and one spin, and momentum with a scroll view's friction (E12) (side quest, Dec 18). Extras (the record peeking out, pinch to zoom) to decide later

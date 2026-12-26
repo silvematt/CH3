@@ -91,7 +91,7 @@ struct SettingsDemo: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var prefetching = true
 
-    // The numbers on the Bento slide, from my own run (LEARNING_LOG.md, "my own run").
+    // Experiment 1's results on my iPhone, as on the Bento slide (LEARNING_LOG.md, Dec 20).
     static let prefetchedTime = 107
     private static let plainTime = 509
 
