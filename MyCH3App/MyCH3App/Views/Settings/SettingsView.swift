@@ -17,9 +17,9 @@ struct SettingsView: View {
                     row("Adaptive buffer", icon: "waveform.path.ecg", isOn: settings.adaptiveBuffer) { BufferSettings() }
                 }
                 Section {
+                    row("General", icon: "gearshape.fill") { GeneralSettings() }
                     row("On screen", icon: "eye.fill") { OnScreenSettings() }
                     row("Storage", icon: "internaldrive.fill") { StorageSettings() }
-                    row("General", icon: "gearshape.fill") { GeneralSettings() }
                 }
                 Section {
                     row("About", icon: "info.circle.fill") { AboutView() }
