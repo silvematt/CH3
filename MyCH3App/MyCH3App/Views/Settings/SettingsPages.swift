@@ -76,23 +76,30 @@ struct StorageSettings: View {
     @Environment(ArtworkCache.self) private var artwork
     /// nil until the folder has been measured.
     @State private var size: Int?
+    @State private var asksToClear = false
 
     var body: some View {
         SettingsPage(title: "Storage") {
             Section {
                 LabeledContent("Saved covers", value: size.map { $0.formatted(.byteCount(style: .file)) } ?? "…")
-                Button("Clear saved covers", role: .destructive) {
-                    Task {
-                        await artwork.clearSaved()
-                        size = await artwork.savedSize()
-                    }
-                }
+                Button("Clear saved covers", role: .destructive) { asksToClear = true }
                 .disabled(size == 0)
             } footer: {
                 Text("Covers stay on this iPhone, up to 50 MB, so they don't download twice. Cleared covers download again when you next see them.")
             }
         }
         .task { size = await artwork.savedSize() }
+        .alert("Clear saved covers?", isPresented: $asksToClear) {
+            Button("Clear", role: .destructive) {
+                Task {
+                    await artwork.clearSaved()
+                    size = await artwork.savedSize()
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("They download again when you next see them, which uses some data.")
+        }
     }
 }
 
