@@ -22,7 +22,7 @@ struct MyCH3AppApp: App {
     // Created with the app, so the song list starts downloading before any screen appears.
     @State private var catalog = TrackCatalog()
     // One cover cache for every screen, so each cover is downloaded and decoded once.
-    @State private var artwork = ArtworkCache()
+    @State private var artwork: ArtworkCache
     // The Lock Screen and Control Center player, and headphone buttons.
     @State private var nowPlaying = NowPlayingController()
     // Phone calls and Siri, and headphones coming out.
@@ -41,6 +41,7 @@ struct MyCH3AppApp: App {
         _settings = State(initialValue: settings)
         _network = State(initialValue: network)
         _prefetcher = State(initialValue: prefetcher)
+        _artwork = State(initialValue: ArtworkCache(settings: settings))
         _engine = State(initialValue: PlayerEngine(prefetcher: prefetcher, settings: settings))
     }
 

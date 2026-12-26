@@ -20,6 +20,8 @@ final class AppSettings {
     var showsPlaybackStats = true { didSet { save(showsPlaybackStats, as: .showsPlaybackStats) } }
     var showsQualityBadge = true { didSet { save(showsQualityBadge, as: .showsQualityBadge) } }
     var showsLibraryNumbers = true { didSet { save(showsLibraryNumbers, as: .showsLibraryNumbers) } }
+    // Storage
+    var cachesCovers = true { didSet { save(cachesCovers, as: .cachesCovers) } }
     // General
     var keepsScreenOn = true { didSet { save(keepsScreenOn, as: .keepsScreenOn) } }
 
@@ -27,6 +29,7 @@ final class AppSettings {
         case prefetching, showsPrefetchBars, showsNetworkWarning, prefetchesOnMobileData
         case adaptiveBuffer
         case showsPlaybackStats, showsQualityBadge, showsLibraryNumbers
+        case cachesCovers
         case keepsScreenOn
 
         var defaultValue: Bool {
@@ -63,6 +66,7 @@ final class AppSettings {
         showsPlaybackStats = saved(.showsPlaybackStats)
         showsQualityBadge = saved(.showsQualityBadge)
         showsLibraryNumbers = saved(.showsLibraryNumbers)
+        cachesCovers = saved(.cachesCovers)
         keepsScreenOn = saved(.keepsScreenOn)
     }
 

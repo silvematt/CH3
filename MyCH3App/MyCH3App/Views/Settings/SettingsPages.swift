@@ -73,33 +73,78 @@ struct OnScreenSettings: View {
 }
 
 struct StorageSettings: View {
+    @Environment(AppSettings.self) private var settings
     @Environment(ArtworkCache.self) private var artwork
     /// nil until the folder has been measured.
     @State private var size: Int?
     @State private var asksToClear = false
+    @State private var asksToStopCaching = false
+
+    /// Not a plain `$settings.cachesCovers`: switching off deletes the cached covers, so it may have
+    /// to ask first, and the setting only changes after the answer.
+    private var cachesCovers: Binding<Bool> {
+        Binding {
+            settings.cachesCovers
+        } set: { isOn in
+            if isOn { settings.cachesCovers = true } else { askToStopCaching() }
+        }
+    }
 
     var body: some View {
         SettingsPage(title: "Storage") {
             Section {
-                LabeledContent("Saved covers", value: size.map { $0.formatted(.byteCount(style: .file)) } ?? "…")
-                Button("Clear saved covers", role: .destructive) { asksToClear = true }
+                Toggle("Cache covers", isOn: cachesCovers)
+            } footer: {
+                Text("""
+                On: covers stay on this iPhone, up to 50 MB, so they don't download twice.
+
+                Off: covers download every time they appear. Useful for testing songs and algorithms without cached covers.
+                """)
+            }
+            Section {
+                LabeledContent("Cached covers", value: size.map { $0.formatted(.byteCount(style: .file)) } ?? "…")
+                Button("Clear cached covers", role: .destructive) { asksToClear = true }
                 .disabled(size == 0)
             } footer: {
-                Text("Covers stay on this iPhone, up to 50 MB, so they don't download twice. Cleared covers download again when you next see them.")
+                Text("Cleared covers download again when you next see them.")
             }
         }
         .task { size = await artwork.savedSize() }
-        .alert("Clear saved covers?", isPresented: $asksToClear) {
+        .alert("Clear cached covers?", isPresented: $asksToClear) {
             Button("Clear", role: .destructive) {
-                Task {
-                    await artwork.clearSaved()
-                    size = await artwork.savedSize()
-                }
+                Task { await clear() }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("They download again when you next see them, which uses some data.")
         }
+        .alert("Stop caching covers?", isPresented: $asksToStopCaching) {
+            Button("Turn off", role: .destructive) {
+                Task { await stopCaching() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The covers cached on this iPhone (\((size ?? 0).formatted(.byteCount(style: .file)))) will be deleted. Covers will then download every time they appear, which uses more data.")
+        }
+    }
+
+    private func askToStopCaching() {
+        Task {
+            // Measured again: the Library may have cached more covers since this page opened.
+            size = await artwork.savedSize()
+            if size == 0 { await stopCaching() } else { asksToStopCaching = true }
+        }
+    }
+
+    private func stopCaching() async {
+        // The switch first, so nothing is cached again while the covers are being deleted.
+        settings.cachesCovers = false
+        await clear()
+    }
+
+    private func clear() async {
+        await artwork.clearSaved()
+        size = await artwork.savedSize()
     }
 }
 

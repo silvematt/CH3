@@ -37,7 +37,7 @@ struct SettingsView: View {
                 Button("Reset", role: .destructive) { settings.resetAll() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Every switch goes back to its default. Your songs and saved covers stay.")
+                Text("Every switch goes back to its default. Your songs and cached covers stay.")
             }
         }
         .preferredColorScheme(.dark)

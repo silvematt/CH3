@@ -235,3 +235,9 @@ Run by me, without Claude Code; written down on 2026-12-26 from the Bento slide 
 
 - These are the numbers on the Bento slide and in the onboarding. The Dec 20 run above gave 85 ms and 1.05 MB with the features on, so both runs show a large gain, this one slightly smaller.
 - 107 ms is just over Nielsen's 0.1 s limit for something to feel instant (E9), so "all under 0.1 s" is true only of the Dec 20 run.
+
+## 2026-12-26 · A switch to stop caching covers
+
+- Settings › Storage › "Cache covers", on by default. Off, every cover downloads each time it appears, so songs and algorithms can be tested while covers compete with the audio for the network. It has to skip memory as well as the disk: otherwise only the first look at each cover would be a real test.
+- With nothing kept, loading covers ahead of the scroll would download each one twice (once ahead, once when its row appears), so it stops too. A cache is what makes prefetching useful.
+- Simulator, the Mac's network, one run each: scrolling the whole list downloaded 9 covers (627 KB) with caching on, one per album. With it off, 20 (1,237 KB), then 55 (3,475 KB) in total after going up and down again, with 0 KB left on the phone, also after a relaunch.

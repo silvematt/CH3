@@ -7,6 +7,10 @@ import UIKit
 /// (CoverDiskStore, at most 50 MB), then the network. Cover addresses carry a fingerprint of the picture (?v=…, written by
 /// build_library.swift), so one address always means the same picture: a copy is never out of
 /// date, and nothing here ever asks GitHub whether a cover changed.
+///
+/// Settings › Storage can switch caching off (Dec 26), to test songs and algorithms while covers
+/// compete with the audio for the network. Memory goes too, not only the disk: otherwise only the
+/// first look at each cover would be a real test.
 @MainActor
 @Observable
 final class ArtworkCache {
@@ -24,8 +28,10 @@ final class ArtworkCache {
     @ObservationIgnored private var fileJobs: [URL: Task<Data?, Never>] = [:]
     @ObservationIgnored private var decodeJobs: [String: Task<UIImage?, Never>] = [:]
     @ObservationIgnored private let disk = CoverDiskStore()
+    @ObservationIgnored private let settings: AppSettings
 
-    init() {
+    init(settings: AppSettings? = nil) {
+        self.settings = settings ?? AppSettings() // previews pass none
         memory.totalCostLimit = 50_000_000 // bytes of decoded pictures
     }
 
@@ -49,7 +55,8 @@ final class ArtworkCache {
         decodeJobs[key as String] = job
         let image = await job.value
         decodeJobs[key as String] = nil
-        if let image {
+        // Asked now, not before the download: the switch may have been flipped meanwhile.
+        if let image, settings.cachesCovers {
             memory.setObject(image, forKey: key, cost: Int(image.size.width * image.scale * image.size.height * image.scale) * 4)
         }
         return image
@@ -57,6 +64,9 @@ final class ArtworkCache {
 
     /// Starts on covers that are about to scroll into view; one already in memory costs nothing.
     func prefetch(_ urls: some Sequence<URL>, pixelSize: Int) {
+        // With nowhere to keep them, they'd be downloaded now, thrown away, and downloaded again
+        // when their rows appear.
+        guard settings.cachesCovers else { return }
         for url in Set(urls) where cachedImage(for: url, pixelSize: pixelSize) == nil {
             Task { _ = await image(for: url, pixelSize: pixelSize) }
         }
@@ -64,8 +74,9 @@ final class ArtworkCache {
 
     /// Deletes saved covers the current song list no longer uses (a removed album, a replaced
     /// picture), as build_library.swift does on GitHub. The 50 MB limit is CoverDiskStore's job.
+    /// With caching off it keeps none, in case the app was closed before clearSaved had finished.
     func removeUnused(keeping urls: Set<URL>) {
-        let keep = Set(urls.map(Self.fileName))
+        let keep = settings.cachesCovers ? Set(urls.map(Self.fileName)) : []
         Task { await disk.removeAll(except: keep) }
     }
 
@@ -74,8 +85,8 @@ final class ArtworkCache {
         await disk.totalSize()
     }
 
-    /// Settings › Clear saved covers. The decoded copies go too, so every cover really is downloaded
-    /// again the next time it's shown.
+    /// Settings › Clear cached covers, and switching "Cache covers" off. The decoded copies go too, so
+    /// every cover really is downloaded again the next time it's shown.
     func clearSaved() async {
         memory.removeAllObjects()
         await disk.removeAll(except: [])
@@ -95,7 +106,7 @@ final class ArtworkCache {
 
     private func loadFile(_ url: URL) async -> Data? {
         let name = Self.fileName(url)
-        if let data = await disk.read(name) {
+        if settings.cachesCovers, let data = await disk.read(name) {
             readsFromDisk += 1
             return data
         }
@@ -108,7 +119,11 @@ final class ArtworkCache {
         downloads += 1
         bytesDownloaded += data.count
         // Saved in the background: the picture can be shown before the file is written.
-        Task { await disk.write(data, as: name) }
+        Task {
+            // A download that ends after the switch went off mustn't leave a file behind.
+            guard settings.cachesCovers else { return }
+            await disk.write(data, as: name)
+        }
         return data
     }
 
