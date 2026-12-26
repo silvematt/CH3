@@ -102,24 +102,8 @@ struct NowPlayingView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if settings.showsQualityBadge, let kbps = engine.qualityKbps {
-                qualityBadge(kbps)
-            }
+            if settings.showsQualityBadge { QualityMenu() }
         }
-    }
-
-    // Orange: the live bitrate is part of the learning goal. It changes on its own
-    // when AVPlayer switches quality level, so the number rolls instead of jumping.
-    private func qualityBadge(_ kbps: Int) -> some View {
-        Text("\(kbps) kbps")
-            .font(.caption.weight(.semibold).monospacedDigit())
-            .foregroundStyle(Theme.accent)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .overlay(Capsule().stroke(Theme.accent, lineWidth: 1))
-            .contentTransition(.numericText())
-            .animation(.default, value: kbps)
-            .accessibilityLabel("Streaming quality, \(kbps) kilobits per second")
     }
 
     private var controls: some View {

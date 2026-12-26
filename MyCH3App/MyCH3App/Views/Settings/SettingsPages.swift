@@ -60,7 +60,7 @@ struct QualitySettings: View {
             Section {
                 Picker("Audio quality", selection: $settings.audioQuality) {
                     ForEach(AudioQuality.allCases) { quality in
-                        Text(quality.kbps.map { "\(quality.name) (\($0) kbps)" } ?? quality.name)
+                        Text(quality.label)
                     }
                 }
                 .pickerStyle(.inline)
@@ -69,9 +69,7 @@ struct QualitySettings: View {
                 Text("""
                 Auto: the quality follows your connection.
 
-                Low, Normal and High: the quality never changes. On a slow connection, a song can take long to start or not start at all. Useful for testing songs and algorithms at one quality.
-
-                A change applies from the next song.
+                Low, Medium and High: the quality never changes. On a slow connection, a song can take long to start or not start at all. Useful for testing songs and algorithms at one quality.
                 """)
             }
         }

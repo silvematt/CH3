@@ -71,6 +71,13 @@ final class PlayerEngine {
     @ObservationIgnored private let prefetcher: Prefetcher?
     @ObservationIgnored private let settings: AppSettings
 
+    // MARK: Quality
+
+    /// The quality the current song was opened with. Anything but Auto puts the lock on the badge.
+    private(set) var loadedQuality = AudioQuality.auto
+    /// Listening already done when the song was loaded again at another quality; 0 for a new song.
+    @ObservationIgnored private var listenedBeforeReload: Double = 0
+
     // MARK: Interruptions
 
     /// What the listener last asked for: music (a song, next, previous, play) or silence (pause).
@@ -151,19 +158,18 @@ final class PlayerEngine {
             // Left at 0, the player would decide, and on Wi-Fi it downloads the whole song in the
             // first seconds.
             let firstTarget = target(secondsListened: 0, stalls: 0)
-                .seconds(songDuration: track.durationSeconds)
+            listenedBeforeReload = 0
             if !isRetry, let waiting = prefetcher?.handOver(track) {
                 // Prefetched in the Library: its audio is inside its waiting player and can't move to
                 // another one, so that player becomes the app's player.
                 headStart = waiting.headStart
                 switchPlayer(to: waiting.player)
-                player.currentItem?.preferredForwardBufferDuration = firstTarget
+                player.currentItem?.preferredForwardBufferDuration = firstTarget.seconds(songDuration: track.durationSeconds)
+                // The Prefetcher loads again when the setting changes, so this is always its quality.
+                loadedQuality = settings.audioQuality
             } else {
                 headStart = .none
-                let item = AVPlayerItem(url: track.streamURL(for: settings.audioQuality))
-                // Before the item starts loading.
-                item.preferredForwardBufferDuration = firstTarget
-                player.replaceCurrentItem(with: item)
+                player.replaceCurrentItem(with: newItem(for: track, target: firstTarget))
             }
         } else if duration > 0, elapsed >= duration - 0.5 {
             // At the end, play() alone would do nothing; start the song again.
@@ -303,11 +309,11 @@ final class PlayerEngine {
         errorMessage = nil
         indicatedBitrate = nil
         bytesDownloaded = 0
-        // Every song starts again with the small early buffer.
-        secondsListened = 0
+        // Every song starts again with the small early buffer; the same song at another quality doesn't.
+        secondsListened = listenedBeforeReload
         lastTickPosition = nil
         stallsThisSong = 0
-        bufferTarget = target(secondsListened: 0, stalls: 0)
+        bufferTarget = target(secondsListened: secondsListened, stalls: 0)
         itemNotificationObservers.forEach(NotificationCenter.default.removeObserver)
         itemNotificationObservers = []
         guard let item = player.currentItem else { return }
@@ -437,24 +443,38 @@ final class PlayerEngine {
         player.currentItem?.preferredForwardBufferDuration = target.seconds(songDuration: duration)
     }
 
-    /// Audio quality was changed in Settings. A song that plays well keeps its quality, because
-    /// another one means downloading it again. A song stuck waiting for the network, also if it was
-    /// paused meanwhile, is loaded again from where it was: with a quality too heavy for the
-    /// network it might never start, and going back to Auto has to rescue it.
+    /// Audio quality was changed, in Settings or in the badge's menu. Like the other settings it works
+    /// at once, on the song that's loaded too (Dec 26). That also rescues a song stuck at a quality too
+    /// heavy for the network, which might never start.
     func qualityChanged() {
-        let isStuck = isBuffering || (!isPlaying && player.currentItem?.isPlaybackLikelyToKeepUp == false)
-        guard isStuck, let track = currentTrack else { return }
+        if loadedQuality != settings.audioQuality { reload() }
+    }
+
+    /// Loads the current song again at the quality now chosen, from where it was. What was already
+    /// downloaded is another quality, inside the old item, so it can't be kept.
+    private func reload() {
+        guard let track = currentTrack else { return }
         let position = elapsed
         let wantedToPlay = wantsToPlay
-        // The wait so far belongs to the other quality, so this start isn't timed.
-        tapAt = nil
-        headStart = .none
-        let item = AVPlayerItem(url: track.streamURL(for: settings.audioQuality))
-        item.preferredForwardBufferDuration = target(secondsListened: 0, stalls: 0)
-            .seconds(songDuration: track.durationSeconds)
+        if tapAt != nil {
+            // The wait so far belongs to the other quality, so this start isn't timed.
+            tapAt = nil
+            headStart = .none
+        }
+        // The same song goes on: after 30 s of listening it's still likely to be finished (E1).
+        listenedBeforeReload = secondsListened
+        let item = newItem(for: track, target: target(secondsListened: secondsListened, stalls: 0))
         player.replaceCurrentItem(with: item)
         if position > 0 { seek(to: position) }
         if wantedToPlay { player.play() }
+    }
+
+    /// The song at the quality chosen now, with its buffer target set before it starts loading.
+    private func newItem(for track: Track, target: BufferPolicy.Target) -> AVPlayerItem {
+        loadedQuality = settings.audioQuality
+        let item = AVPlayerItem(url: track.streamURL(for: settings.audioQuality))
+        item.preferredForwardBufferDuration = target.seconds(songDuration: track.durationSeconds)
+        return item
     }
 
     private func refreshAccessLog() {

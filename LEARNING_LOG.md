@@ -246,4 +246,12 @@ Run by me, without Claude Code; written down on 2026-12-26 from the Bento slide 
 
 - Apple's `preferredPeakBitRate` is a maximum, not a choice: at 100 kbps, a maximum of 128 still played 64. What forces a quality is the playlist: `only-high.m3u8` lists one quality, so `AVPlayer` has nothing to switch to. Three tiny files per song (180, no new audio), written by `build_library.swift`.
 - The price is adaptation itself. On a 100 kbps network, forced 128 never started in about 50 s, while Auto played at 64. That's what adaptive bitrate is for.
-- Simulator with a local server: after choosing High, all 28 segments downloaded were High; the playing song kept its quality when I chose Low, and the next one played at 64. A song stuck at forced 128 on 100 kbps started after going back to Auto, also when it had been paused; one that stalled at 12 s with High carried on from there with Low.
+- Simulator with a local server: after choosing High, all 28 segments downloaded were High; the playing song kept its quality when I chose Low, and the next one played at 64 (changed later the same day: it now reloads). A song stuck at forced 128 on 100 kbps started after going back to Auto, also when it had been paused; one that stalled at 12 s with High carried on from there with Low.
+
+## 2026-12-26 · The quality badge is now a menu
+
+- Tapping the badge on Now Playing changes the quality, and the song carries on from where it was. Audio already downloaded can't be kept: it's another quality, inside the old `AVPlayerItem`. So the engine makes a new item, seeks to the same second and plays; the new item asks the server for the piece at that second (once, going back to Auto, it also fetched the song's first piece).
+- The badge still shows what the player reports, never the setting ("– kbps" until it has reported something). The adaptive buffer keeps counting the seconds already listened, so after 30 s its target stays "whole song" through a change.
+- A small lock marks a forced quality: 256 chosen by the player on Auto and 256 forced looked the same.
+- A change in Settings now reloads the song too. At first it waited for the next song, but then the same setting did two things depending on where I changed it, while the adaptive buffer's switch already worked at once.
+- Simulator with a local server: Auto to High to Low while playing, one reload each, no jump back; a paused song stayed paused at 18 s and played on from there at 256; a song stuck at Medium on 100 kbps played after choosing Auto in the menu.

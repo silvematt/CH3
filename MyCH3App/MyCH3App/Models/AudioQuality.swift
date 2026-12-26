@@ -7,7 +7,7 @@ import Foundation
 /// Not `preferredPeakBitRate`, Apple's own control: it's a maximum, so a slow network still brings
 /// the quality down (tested Dec 26: with a maximum of 128 kbps, a 100 kbps network played 64).
 enum AudioQuality: String, CaseIterable, Identifiable {
-    case auto, low, normal, high
+    case auto, low, medium, high
 
     var id: Self { self }
 
@@ -15,7 +15,7 @@ enum AudioQuality: String, CaseIterable, Identifiable {
         switch self {
         case .auto: "Auto"
         case .low: "Low"
-        case .normal: "Normal"
+        case .medium: "Medium"
         case .high: "High"
         }
     }
@@ -25,17 +25,20 @@ enum AudioQuality: String, CaseIterable, Identifiable {
         switch self {
         case .auto: nil
         case .low: 64
-        case .normal: 128
+        case .medium: 128
         case .high: 256
         }
     }
+
+    /// "Auto", "Low (64 kbps)" and so on: the choices in Settings and in the badge's menu.
+    var label: String { kbps.map { "\(name) (\($0) kbps)" } ?? name }
 
     /// The files build_library.swift writes in each song's folder.
     fileprivate var playlist: String {
         switch self {
         case .auto: "master.m3u8"
         case .low: "only-low.m3u8"
-        case .normal: "only-mid.m3u8"
+        case .medium: "only-mid.m3u8"
         case .high: "only-high.m3u8"
         }
     }
