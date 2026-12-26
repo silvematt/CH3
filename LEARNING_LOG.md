@@ -223,3 +223,15 @@ Profile: good Wi-Fi, no Network Link Conditioner · iPhone 17, iOS 27.0.1 · 40 
 - What I learned, prefetching: all 10 prefetched songs started in under 0.1 s, Nielsen's limit for something to feel instant (E9). It costs data: 12 songs took 5.03 MB (419 KB each, at the highest quality because the network was fast) and were all ready after 3.0 s.
 - What I learned, adaptive buffer: a skip costs about 1 MB whatever the song's length, because the app stops at about 30 s of music. Left to itself, iOS had loaded 1 to 3 minutes in the same 5 s, and 4 of the 10 songs completely. 77% less by median, 75% by total (10.4 against 40.8 MB).
 - Limits: one iPhone, one good Wi-Fi network, one session. The time is when the player reports it's playing, not a recording of the sound. Slow networks are still to be measured.
+
+## Experiments 1 and 2: my own run
+
+Run by me, without Claude Code; written down on 2026-12-26 from the Bento slide (exported Dec 21). Still to fill in: date, network, number of songs, median or average.
+
+| Experiment | Off | On | Difference |
+| --- | --- | --- | --- |
+| 1. Prefetching: tap to sound | 509 ms | 107 ms | 5 times faster |
+| 2. Adaptive buffer: data per skip | 4.5 MB | 1.3 MB | 71% less |
+
+- These are the numbers on the Bento slide and in the onboarding. The Dec 20 run above gave 85 ms and 1.05 MB with the features on, so both runs show a large gain, this one slightly smaller.
+- 107 ms is just over Nielsen's 0.1 s limit for something to feel instant (E9), so "all under 0.1 s" is true only of the Dec 20 run.

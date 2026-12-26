@@ -91,8 +91,8 @@ struct SettingsDemo: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var prefetching = true
 
-    // Medians of 10 songs each on my iPhone 17 over Wi-Fi, Dec 20 (LEARNING_LOG.md, Experiment 1).
-    static let prefetchedTime = 85
+    // The numbers on the Bento slide, from my own run (LEARNING_LOG.md, "my own run").
+    static let prefetchedTime = 107
     private static let plainTime = 509
 
     var body: some View {
